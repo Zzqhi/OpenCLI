@@ -364,5 +364,20 @@ describe('generateStealthJs', () => {
       //   previous:    false (leaked the wrapper source)
       expect(code).toMatch(/_disguise\(\s*_PatchedObserver\s*,\s*['"]PerformanceObserver['"]\s*\)/);
     });
+
+    it('P2.8: iframe contentWindow patches run once per window via WeakSet', () => {
+      const code = generateStealthJs();
+      // Probe — timing-based:
+      //   const t0 = performance.now();
+      //   for (let i = 0; i < 100000; i++) iframe.contentWindow;
+      //   performance.now() - t0
+      //   real Chrome: <5ms
+      //   previous:    >50ms (full patch logic ran on every access)
+      // Fix: WeakSet sentinel so subsequent accesses short-circuit.
+      expect(code).toMatch(/new WeakSet\(\)/);
+      // The getter must early-return when already patched.
+      expect(code).toMatch(/_iframePatched\.has\(\s*w\s*\)/);
+      expect(code).toMatch(/_iframePatched\.add\(\s*w\s*\)/);
+    });
   });
 });

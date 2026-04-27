@@ -15,10 +15,17 @@ export function iframePatchJs(): string {
     try {
       const _origDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
       if (_origDesc && _origDesc.get) {
+        // WeakSet sentinel so each contentWindow is patched only once.
+        // Without this, every property access runs the full patch logic and
+        // a tight loop of contentWindow reads becomes >10x slower than real
+        // Chrome — a measurable timing fingerprint.
+        const _iframePatched = new WeakSet();
         Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
           get: function() {
             const w = _origDesc.get.call(this);
             if (!w) return w;
+            if (_iframePatched.has(w)) return w;
+            _iframePatched.add(w);
             try {
               if (!w.chrome && globalThis.chrome) {
                 Object.defineProperty(w, 'chrome', {
@@ -35,10 +42,6 @@ export function iframePatchJs(): string {
               }
               try {
                 if (w.navigator && w.navigator.webdriver !== false) {
-                  // Patch on the iframe's Navigator.prototype so
-                  // Object.getOwnPropertyDescriptor(iframe.navigator, 'webdriver')
-                  // returns undefined like real Chrome — placing it on the
-                  // instance leaves a discoverable own-descriptor.
                   const _ifNavProto = w.Object.getPrototypeOf(w.navigator);
                   const _ifDesc = w.Object.getOwnPropertyDescriptor(_ifNavProto, 'webdriver');
                   if (_ifDesc && _ifDesc.configurable) {

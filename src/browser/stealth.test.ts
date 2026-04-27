@@ -247,10 +247,7 @@ describe('generateStealthJs', () => {
     it('P1.1: leaves no opencli/sp_ sentinel on globalThis after run', () => {
       const code = generateStealthJs();
       // Allowlist: real Chrome globals we legitimately patch when missing.
-      // outerWidth/outerHeight is a known P2.5 issue (still on instance, not
-      // Window.prototype) — explicitly listed here so this test stays
-      // P1.1-scoped.
-      const allow = new Set(['chrome', 'outerWidth', 'outerHeight']);
+      const allow = new Set(['chrome']);
       const matches = code.match(/defineProperty\(\s*globalThis\s*,\s*['"]([^'"]+)['"]/g) ?? [];
       const names = matches
         .map((m) => m.match(/['"]([^'"]+)['"]/)?.[1])
@@ -321,6 +318,22 @@ describe('generateStealthJs', () => {
       // detection vectors entirely.
       expect(code).not.toMatch(/Permissions\s*\.\s*prototype\s*\.\s*query\s*=/);
       expect(code).not.toMatch(/'state'\s*:\s*'prompt'/);
+    });
+
+    it('P2.5: outerWidth/outerHeight patched at the prototype level', () => {
+      const code = generateStealthJs();
+      // Probe: Object.getOwnPropertyDescriptor(window, 'outerWidth')
+      //   real Chrome: undefined  (descriptor lives on Window.prototype chain)
+      //   previous:    { get: ƒ, configurable: true }  (own-property leak)
+      // We must NOT defineProperty against globalThis/window directly for
+      // these accessors. Instead walk the prototype chain to where they
+      // live, and replace the descriptor there.
+      expect(code).not.toMatch(/defineProperty\(\s*globalThis\s*,\s*['"]outerWidth['"]/);
+      expect(code).not.toMatch(/defineProperty\(\s*globalThis\s*,\s*['"]outerHeight['"]/);
+      expect(code).not.toMatch(/defineProperty\(\s*window\s*,\s*['"]outerWidth['"]/);
+      // The prototype-walk pattern uses Object.getPrototypeOf for the
+      // outer-dimension lookup.
+      expect(code).toMatch(/getOwnPropertyDescriptor\([^,]+,\s*['"]outerWidth['"]/);
     });
   });
 });

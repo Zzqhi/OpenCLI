@@ -110,9 +110,33 @@ export function environmentPatchJs(fp: {
       const wd = globalThis.outerWidth - globalThis.innerWidth;
       const hd = globalThis.outerHeight - globalThis.innerHeight;
       if (wd > 100 || hd > 200) {
-        Object.defineProperty(globalThis, 'outerWidth', { get: () => globalThis.innerWidth, configurable: true });
+        // Walk the prototype chain to find where outerWidth lives — real
+        // Chrome puts it on Window.prototype (or thereabouts). Patching the
+        // window instance creates an own-property descriptor that defenders
+        // probe with Object.getOwnPropertyDescriptor(window, 'outerWidth').
+        const _findHost = function(name) {
+          let p = globalThis;
+          while (p) {
+            if (Object.getOwnPropertyDescriptor(p, name)) return p;
+            p = Object.getPrototypeOf(p);
+          }
+          return null;
+        };
+        const _hostW = _findHost('outerWidth');
+        const _hostH = _findHost('outerHeight');
         const offset = Math.max(40, Math.min(120, hd));
-        Object.defineProperty(globalThis, 'outerHeight', { get: () => globalThis.innerHeight + offset, configurable: true });
+        if (_hostW) {
+          Object.defineProperty(_hostW, 'outerWidth', {
+            get: function() { return globalThis.innerWidth; },
+            configurable: true, enumerable: true,
+          });
+        }
+        if (_hostH) {
+          Object.defineProperty(_hostH, 'outerHeight', {
+            get: function() { return globalThis.innerHeight + offset; },
+            configurable: true, enumerable: true,
+          });
+        }
       }
     } catch {}
   `;

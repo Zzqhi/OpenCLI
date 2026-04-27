@@ -393,5 +393,21 @@ describe('generateStealthJs', () => {
       expect(code).not.toMatch(/return Promise\.resolve\(battery\)/);
       expect(code).toMatch(/setTimeout\(/);
     });
+
+    it('P2.10: navigator.connection is a real EventTarget', () => {
+      const code = generateStealthJs();
+      // Probes:
+      //   navigator.connection instanceof EventTarget     (real: true, prev: false)
+      //   navigator.connection instanceof NetworkInformation (real: true, prev: false)
+      //   const fired = []; ev.addEventListener('change', e => fired.push(e));
+      //   ev.dispatchEvent(new Event('change'))           (real: fires, prev: noop)
+      // Fix: construct a real EventTarget instance, then setPrototypeOf to
+      // NetworkInformation.prototype if available. addEventListener and
+      // dispatchEvent inherit from EventTarget.prototype and actually work.
+      expect(code).toMatch(/new EventTarget\(\)/);
+      expect(code).toMatch(/setPrototypeOf\(\s*conn\s*,\s*NetworkInformation\.prototype\s*\)/);
+      // No more noop addEventListener / dispatchEvent on connection
+      expect(code).not.toMatch(/addEventListener:\s*function\s*\(\s*\)\s*\{\s*\}\s*,[\s\S]*removeEventListener:\s*function\s*\(\s*\)\s*\{\s*\}\s*,[\s\S]*dispatchEvent:\s*function\s*\(\s*\)\s*\{\s*return true;\s*\}\s*,[\s\S]*Object\.defineProperty\(navigator,\s*['"]connection['"]/);
+    });
   });
 });

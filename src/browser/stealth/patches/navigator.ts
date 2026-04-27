@@ -147,16 +147,30 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
 
     try {
       if (!navigator.connection) {
-        const conn = {
+        // Real navigator.connection is a NetworkInformation, which extends
+        // EventTarget. Constructing a real EventTarget via the constructor
+        // gives the instance a real EventTarget internal slot so
+        // addEventListener / removeEventListener / dispatchEvent actually
+        // fire — fixing the probe:
+        //    conn.addEventListener('change', fn); conn.dispatchEvent(new Event('change'))
+        //   real Chrome: fn called
+        //   previous:    fn never called (addEventListener was a noop)
+        // setPrototypeOf to NetworkInformation.prototype if available so
+        // instanceof NetworkInformation also passes. Properties remain as
+        // own data — real Chrome puts them on the prototype as accessors
+        // backed by internal slots we cannot reproduce, so own-data is the
+        // closest we can get.
+        const conn = new EventTarget();
+        Object.assign(conn, {
           effectiveType: '4g',
           downlink: 10,
           rtt: 50,
           saveData: false,
           onchange: null,
-          addEventListener: function() {},
-          removeEventListener: function() {},
-          dispatchEvent: function() { return true; },
-        };
+        });
+        if (typeof NetworkInformation !== 'undefined' && NetworkInformation.prototype) {
+          try { Object.setPrototypeOf(conn, NetworkInformation.prototype); } catch {}
+        }
         Object.defineProperty(navigator, 'connection', {
           get: () => conn, configurable: false, enumerable: true,
         });

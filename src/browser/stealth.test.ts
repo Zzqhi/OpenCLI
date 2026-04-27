@@ -1,120 +1,188 @@
-import { describe, it, expect } from 'vitest';
-import { generateStealthJs } from './stealth.js';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { generateStealthJs, _clearStealthCache } from './stealth.js';
 
 /**
  * Tests for the stealth anti-detection module.
  *
- * We test the generated JS string for expected content and structure.
- * Evaluating in Node is fragile because stealth patches target browser
- * globals (navigator, Performance, HTMLIFrameElement) that don't exist
- * or behave differently in Node. Instead we verify the code string
- * contains the right patches and is syntactically valid.
+ * We test the generated JS string for expected content and structure. Eval
+ * in Node is fragile because patches target browser globals (navigator,
+ * Performance, HTMLIFrameElement) that don't exist or behave differently in
+ * Node, so we verify the code string contains the right patches and is
+ * syntactically valid.
  */
 
 describe('generateStealthJs', () => {
+  beforeEach(() => _clearStealthCache());
+
   it('returns a non-empty string', () => {
     const code = generateStealthJs();
     expect(typeof code).toBe('string');
     expect(code.length).toBeGreaterThan(0);
   });
 
-  it('is a valid self-contained IIFE', () => {
+  it('generates syntactically valid JavaScript', () => {
     const code = generateStealthJs();
-    // Should start/end as an IIFE
-    expect(code.trim()).toMatch(/^\(\(\) => \{/);
-    expect(code.trim()).toMatch(/\}\)\(\)$/);
+    expect(() => new Function(code)).not.toThrow();
   });
 
-  it('patches navigator.webdriver', () => {
+  it('caches by fingerprint', () => {
+    const a = generateStealthJs();
+    const b = generateStealthJs();
+    expect(a).toBe(b);
+  });
+
+  it('returns different scripts for different fingerprints', () => {
+    const a = generateStealthJs({ deviceMemory: 4 });
+    const b = generateStealthJs({ deviceMemory: 16 });
+    expect(a).not.toBe(b);
+    expect(a).toContain('value: 4');
+    expect(b).toContain('value: 16');
+  });
+
+  // ── prototype patch ─────────────────────────────────────────────
+  it('patches navigator.webdriver via prototype patch', () => {
     const code = generateStealthJs();
     expect(code).toContain("navigator, 'webdriver'");
     expect(code).toContain('() => false');
   });
 
-  it('stubs window.chrome', () => {
+  it('uses WeakMap-based toString disguise', () => {
     const code = generateStealthJs();
-    expect(code).toContain('window.chrome');
-    expect(code).toContain('runtime');
-    expect(code).toContain('loadTimes');
-    expect(code).toContain('csi');
-  });
-
-  it('fakes navigator.plugins if empty', () => {
-    const code = generateStealthJs();
-    expect(code).toContain('navigator.plugins');
-    expect(code).toContain('PDF Viewer');
-    expect(code).toContain('Chrome PDF Viewer');
-  });
-
-  it('ensures navigator.languages is non-empty', () => {
-    const code = generateStealthJs();
-    expect(code).toContain('navigator.languages');
-    expect(code).toContain("'en-US'");
-  });
-
-  it('normalizes Permissions.query for notifications', () => {
-    const code = generateStealthJs();
-    expect(code).toContain('Permissions');
-    expect(code).toContain('notifications');
-  });
-
-  it('cleans automation artifacts', () => {
-    const code = generateStealthJs();
-    expect(code).toContain('__playwright');
-    expect(code).toContain('__puppeteer');
-    expect(code).toContain("'cdc_'");
-    expect(code).toContain("'__cdc_'");
-  });
-
-  it('filters CDP patterns from Error.stack', () => {
-    const code = generateStealthJs();
-    expect(code).toContain('puppeteer_evaluation_script');
-    expect(code).toContain("'pptr:'");
-    expect(code).toContain("'debugger://'");
-  });
-
-  it('neutralizes debugger statement traps', () => {
-    const code = generateStealthJs();
-    // Should patch Function constructor with new.target / Reflect.construct
-    expect(code).toContain('_OrigFunction');
-    expect(code).toContain('_PatchedFunction');
-    expect(code).toContain('new.target');
-    expect(code).toContain('Reflect.construct');
-    // Should patch eval
-    expect(code).toContain('_origEval');
-    expect(code).toContain('_patchedEval');
-    // Regex to strip debugger (lookbehind for statement boundaries)
-    expect(code).toContain('_debuggerRe');
-  });
-
-  it('uses shared toString disguise via WeakMap', () => {
-    const code = generateStealthJs();
-    // Shared infrastructure at the top of the IIFE
     expect(code).toContain('_origToString');
     expect(code).toContain('WeakMap');
     expect(code).toContain('_disguised');
-    expect(code).toContain('_disguise');
-    // Should NOT have per-instance toString overrides on Function/eval
-    // (they go through _disguise instead)
   });
 
-  it('defends console method fingerprinting', () => {
+  it('rewraps console methods to defeat CDP toString leak', () => {
     const code = generateStealthJs();
-    expect(code).toContain('_consoleMethods');
     expect(code).toContain("'log'");
     expect(code).toContain("'warn'");
     expect(code).toContain("'error'");
     expect(code).toContain('[native code]');
-    // Uses saved _origToString reference
-    expect(code).toContain('_origToString.call');
   });
 
-  it('defends window dimension detection', () => {
+  it('exposes globalThis._$dg helper to subsequent patches', () => {
     const code = generateStealthJs();
-    expect(code).toContain('outerWidth');
-    expect(code).toContain('outerHeight');
-    expect(code).toContain('innerWidth');
-    expect(code).toContain('innerHeight');
+    expect(code).toContain("'_$dg'");
+    expect(code).toContain('delete globalThis._$dg');
+  });
+
+  it('does NOT replace eval or Function constructor', () => {
+    // VM-based WAFs canary-check these globals. Replacing them is a
+    // detection signal — see stealth.ts JSDoc.
+    const code = generateStealthJs();
+    expect(code).not.toContain('window.eval =');
+    expect(code).not.toContain('window.Function =');
+    expect(code).not.toContain('_PatchedFunction');
+  });
+
+  // ── navigator patch ────────────────────────────────────────────
+  it('shapes navigator.plugins as PluginArray', () => {
+    const code = generateStealthJs();
+    expect(code).toContain('navigator.plugins');
+    expect(code).toContain('PluginArray');
+    expect(code).toContain('Symbol.iterator');
+    expect(code).toContain('PDF Viewer');
+  });
+
+  it('freezes navigator.languages', () => {
+    const code = generateStealthJs();
+    expect(code).toContain('navigator.languages');
+    expect(code).toContain('Object.freeze');
+  });
+
+  it('wraps Permissions.prototype.query universally', () => {
+    const code = generateStealthJs();
+    expect(code).toContain('Permissions');
+    expect(code).toContain('Permissions.prototype.query');
+  });
+
+  it('pins deviceMemory and hardwareConcurrency', () => {
+    const code = generateStealthJs({ deviceMemory: 16, hardwareConcurrency: 12 });
+    expect(code).toContain("'deviceMemory'");
+    expect(code).toContain("'hardwareConcurrency'");
+    expect(code).toContain('value: 16');
+    expect(code).toContain('value: 12');
+  });
+
+  it('stubs navigator.connection NetworkInformation', () => {
+    const code = generateStealthJs();
+    expect(code).toContain("'connection'");
+    expect(code).toContain("effectiveType: '4g'");
+  });
+
+  it('stubs navigator.getBattery', () => {
+    const code = generateStealthJs();
+    expect(code).toContain("'getBattery'");
+    expect(code).toContain('charging');
+    expect(code).toContain('level');
+  });
+
+  // ── chrome-object patch ────────────────────────────────────────
+  it('provides full chrome.runtime stub', () => {
+    const code = generateStealthJs();
+    expect(code).toContain('runtimeStub');
+    expect(code).toContain('connect');
+    expect(code).toContain('sendMessage');
+    expect(code).toContain('getManifest');
+    expect(code).toContain('getPlatformInfo');
+    expect(code).toContain('lastError');
+  });
+
+  it('includes loadTimes and csi on chrome stub', () => {
+    const code = generateStealthJs();
+    expect(code).toContain('loadTimes');
+    expect(code).toContain('csi');
+  });
+
+  it('maps platform string to chrome.runtime OS/arch', () => {
+    const win = generateStealthJs({ platform: 'Win32' });
+    const mac = generateStealthJs({ platform: 'MacIntel' });
+    expect(win).toContain('"win"');
+    expect(mac).toContain('"mac"');
+  });
+
+  // ── globals patch ───────────────────────────────────────────────
+  it('strips ChromeDriver / Playwright / Puppeteer / Selenium artifacts', () => {
+    const code = generateStealthJs();
+    expect(code).toContain("'cdc_'");
+    expect(code).toContain("'__cdc_'");
+    expect(code).toContain("'$cdc_'");
+    expect(code).toContain("'__playwright'");
+    expect(code).toContain("'__puppeteer'");
+    expect(code).toContain("'__selenium'");
+    expect(code).toContain("'__webdriver'");
+  });
+
+  it('cleans document $cdc_ and $chrome_ properties', () => {
+    const code = generateStealthJs();
+    expect(code).toContain("'$cdc_'");
+    expect(code).toContain("'$chrome_'");
+  });
+
+  // ── environment patch ──────────────────────────────────────────
+  it('injects deterministic Canvas noise', () => {
+    const code = generateStealthJs({ canvasNoise: 0.005 });
+    expect(code).toContain('HTMLCanvasElement.prototype.toDataURL');
+    expect(code).toContain('HTMLCanvasElement.prototype.toBlob');
+    expect(code).toContain('_noiseCache');
+    expect(code).toContain('0.005');
+  });
+
+  it('overrides WebGL UNMASKED_VENDOR / UNMASKED_RENDERER', () => {
+    const code = generateStealthJs({ webglVendor: 'Test Vendor', webglRenderer: 'Test Renderer' });
+    expect(code).toContain('UNMASKED_VENDOR');
+    expect(code).toContain('UNMASKED_RENDERER');
+    expect(code).toContain('"Test Vendor"');
+    expect(code).toContain('"Test Renderer"');
+    expect(code).toContain('WebGL2RenderingContext');
+  });
+
+  it('wraps PerformanceObserver to filter suspicious entries', () => {
+    const code = generateStealthJs();
+    expect(code).toContain('PerformanceObserver');
+    expect(code).toContain('_PatchedObserver');
+    expect(code).toContain('supportedEntryTypes');
   });
 
   it('filters Performance API entries', () => {
@@ -125,29 +193,36 @@ describe('generateStealthJs', () => {
     expect(code).toContain('_suspiciousPatterns');
   });
 
-  it('cleans document $cdc_ properties', () => {
+  it('defends window dimension detection', () => {
     const code = generateStealthJs();
-    expect(code).toContain("'$cdc_'");
-    expect(code).toContain("'$chrome_'");
+    expect(code).toContain('outerWidth');
+    expect(code).toContain('outerHeight');
+    expect(code).toContain('innerWidth');
+    expect(code).toContain('innerHeight');
   });
 
-  it('patches iframe contentWindow.chrome consistency', () => {
+  // ── iframe patch ────────────────────────────────────────────────
+  it('propagates chrome and webdriver into iframe contentWindow', () => {
     const code = generateStealthJs();
-    expect(code).toContain('contentWindow');
     expect(code).toContain('HTMLIFrameElement');
+    expect(code).toContain('contentWindow');
+    expect(code).toContain('w.chrome');
+    expect(code).toContain('w.navigator');
+    expect(code).toContain('webdriver');
   });
 
-  it('uses non-enumerable guard flag on EventTarget.prototype', () => {
+  it('propagates outerWidth/outerHeight descriptors into iframes', () => {
     const code = generateStealthJs();
-    expect(code).toContain('EventTarget.prototype');
-    expect(code).toContain("'__lsn'");
-    expect(code).toContain('enumerable: false');
+    expect(code).toContain('parentOWDesc');
+    expect(code).toContain('parentOHDesc');
   });
 
-  it('generates syntactically valid JavaScript', () => {
+  // ── errors patch ────────────────────────────────────────────────
+  it('filters CDP-injected source URLs from Error.stack', () => {
     const code = generateStealthJs();
-    // new Function() parses the code without executing it in a real
-    // browser context, catching syntax errors from template literal issues.
-    expect(() => new Function(code)).not.toThrow();
+    expect(code).toContain('Error.prototype');
+    expect(code).toContain('puppeteer_evaluation_script');
+    expect(code).toContain("'pptr:'");
+    expect(code).toContain("'debugger://'");
   });
 });

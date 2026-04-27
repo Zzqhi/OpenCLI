@@ -214,45 +214,40 @@ describe('stealth anti-detection', () => {
     expect(js.length).toBeGreaterThan(100);
   });
 
-  it('contains all 7 anti-detection patches', () => {
+  it('covers core anti-detection surface', () => {
     const js = generateStealthJs();
-    // 1. webdriver
+    // navigator basics
     expect(js).toContain('navigator');
     expect(js).toContain('webdriver');
-    // 2. chrome stub
-    expect(js).toContain('window.chrome');
-    // 3. plugins
     expect(js).toContain('plugins');
     expect(js).toContain('PDF Viewer');
-    // 4. languages
     expect(js).toContain('languages');
-    // 5. permissions
     expect(js).toContain('Permissions');
-    expect(js).toContain('notifications');
-    // 6. automation artifacts (dynamic cdc_ scan)
+    // chrome stub (set on globalThis, not window)
+    expect(js).toContain('runtimeStub');
+    expect(js).toContain('getPlatformInfo');
+    // automation artifact stripping
     expect(js).toContain('__playwright');
     expect(js).toContain('__puppeteer');
     expect(js).toContain('getOwnPropertyNames');
     expect(js).toContain('cdc_');
-    // 7. CDP stack trace cleanup
+    // CDP stack-trace cleanup
     expect(js).toContain('Error.prototype');
     expect(js).toContain('puppeteer_evaluation_script');
-    expect(js).toContain('getOwnPropertyDescriptor');
+    // fingerprint surface added by stealthpool patches
+    expect(js).toContain('UNMASKED_VENDOR');
+    expect(js).toContain('HTMLCanvasElement');
   });
 
-  it('includes guard flag to prevent double-injection', () => {
+  it('uses per-patch guards rather than a single shared IIFE', () => {
     const js = generateStealthJs();
-    // Guard uses a non-enumerable property on a built-in prototype
-    expect(js).toContain("EventTarget.prototype");
-    // Guard should check early and return 'skipped'
-    expect(js).toContain("return 'skipped'");
-    // Normal path returns 'applied'
-    expect(js).toContain("return 'applied'");
+    // Old impl wrapped everything in one IIFE returning 'applied' / 'skipped';
+    // new impl composes independent IIFEs each with their own re-entry guard.
+    expect(js).toContain('__sp_proto_guard_applied');
   });
 
   it('generates syntactically valid JS', () => {
     const js = generateStealthJs();
-    // Should not throw when parsed
     expect(() => new Function(js)).not.toThrow();
   });
 });

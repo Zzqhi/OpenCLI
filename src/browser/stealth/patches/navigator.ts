@@ -1,0 +1,155 @@
+/**
+ * Navigator patches:
+ *  - plugins: PluginArray-shaped object (not a plain Array)
+ *  - languages: frozen non-configurable accessor
+ *  - permissions.query: universal wrapper with disguised toString
+ *  - deviceMemory / hardwareConcurrency: pin to fingerprint values
+ *  - connection: NetworkInformation stub
+ *  - getBattery: BatteryManager stub with deterministic level
+ *
+ * navigator.webdriver is handled in prototype.ts to avoid double-probing the
+ * descriptor (repeated Object.getOwnPropertyDescriptor calls are themselves a
+ * side-effect that advanced fingerprinters can observe).
+ */
+export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurrency?: number }): string {
+  const deviceMemory = opts?.deviceMemory ?? 8;
+  const hardwareConcurrency = opts?.hardwareConcurrency ?? 8;
+  return `
+    (() => {
+      try {
+        if (!navigator.plugins || navigator.plugins.length === 0) {
+          const mimeData = [
+            { type: 'application/pdf', suffixes: 'pdf', description: 'Portable Document Format' },
+            { type: 'text/pdf', suffixes: 'pdf', description: 'Portable Document Format' },
+          ];
+          const entries = [
+            { name: 'PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+            { name: 'Chrome PDF Viewer', filename: 'internal-pdf-viewer', description: '' },
+            { name: 'Chromium PDF Viewer', filename: 'internal-pdf-viewer', description: '' },
+            { name: 'Microsoft Edge PDF Viewer', filename: 'internal-pdf-viewer', description: '' },
+            { name: 'WebKit built-in PDF', filename: 'internal-pdf-viewer', description: '' },
+          ];
+          const pluginArray = {};
+          for (let i = 0; i < entries.length; i++) {
+            const plugin = Object.assign({}, entries[i]);
+            for (let m = 0; m < mimeData.length; m++) {
+              const mime = Object.assign({}, mimeData[m], { enabledPlugin: plugin });
+              plugin[m] = mime;
+            }
+            plugin.length = mimeData.length;
+            plugin.item = function(index) { return plugin[index] || null; };
+            plugin.namedItem = function(name) {
+              for (let m = 0; m < plugin.length; m++) {
+                if (plugin[m] && plugin[m].type === name) return plugin[m];
+              }
+              return null;
+            };
+            pluginArray[i] = plugin;
+          }
+          pluginArray.length = entries.length;
+          pluginArray.item = function(index) { return pluginArray[index] || null; };
+          pluginArray.namedItem = function(name) {
+            for (let i = 0; i < pluginArray.length; i++) {
+              if (pluginArray[i].name === name) return pluginArray[i];
+            }
+            return null;
+          };
+          pluginArray.refresh = function() {};
+          pluginArray[Symbol.iterator] = function*() {
+            for (let i = 0; i < pluginArray.length; i++) yield pluginArray[i];
+          };
+          Object.defineProperty(pluginArray, Symbol.toStringTag, {
+            value: 'PluginArray',
+            configurable: true,
+          });
+          Object.defineProperty(navigator, 'plugins', {
+            get: () => pluginArray,
+            configurable: false,
+            enumerable: true,
+          });
+        }
+      } catch {}
+
+      try {
+        const langs = navigator.languages && navigator.languages.length > 0
+          ? [...navigator.languages]
+          : ['en-US', 'en'];
+        const frozen = Object.freeze(langs);
+        Object.defineProperty(navigator, 'languages', {
+          get: () => frozen,
+          configurable: false,
+          enumerable: true,
+        });
+      } catch {}
+
+      try {
+        const origQuery = Permissions?.prototype?.query;
+        if (origQuery) {
+          const wrapper = function(descriptor) {
+            try {
+              return origQuery.call(this, descriptor);
+            } catch {
+              return Promise.resolve({ state: 'prompt', onchange: null });
+            }
+          };
+          Object.defineProperty(wrapper, 'length', { value: origQuery.length || 1, configurable: true });
+          Object.defineProperty(wrapper, 'name', { value: 'query', configurable: true });
+          if (typeof globalThis._$dg === 'function') globalThis._$dg(wrapper, 'query');
+          Permissions.prototype.query = wrapper;
+        }
+      } catch {}
+
+      try {
+        Object.defineProperty(navigator, 'deviceMemory', {
+          value: ${deviceMemory}, writable: false, configurable: false, enumerable: true,
+        });
+      } catch {}
+
+      try {
+        Object.defineProperty(navigator, 'hardwareConcurrency', {
+          value: ${hardwareConcurrency}, writable: false, configurable: false, enumerable: true,
+        });
+      } catch {}
+
+      try {
+        if (!navigator.connection) {
+          const conn = {
+            effectiveType: '4g',
+            downlink: 10,
+            rtt: 50,
+            saveData: false,
+            onchange: null,
+            addEventListener: function() {},
+            removeEventListener: function() {},
+            dispatchEvent: function() { return true; },
+          };
+          Object.defineProperty(navigator, 'connection', {
+            get: () => conn, configurable: false, enumerable: true,
+          });
+        }
+      } catch {}
+
+      try {
+        const batteryLevel = 0.35 + (${deviceMemory} % 5) * 0.12;
+        const battery = {
+          charging: ${deviceMemory} % 2 === 0,
+          chargingTime: ${deviceMemory} % 2 === 0 ? 3600 : Infinity,
+          dischargingTime: ${deviceMemory} % 2 === 0 ? Infinity : 14400,
+          level: Math.min(batteryLevel, 1),
+          onchargingchange: null,
+          onchargingtimechange: null,
+          ondischargingtimechange: null,
+          onlevelchange: null,
+          addEventListener: function() {},
+          removeEventListener: function() {},
+          dispatchEvent: function() { return true; },
+        };
+        const getBattery = function() { return Promise.resolve(battery); };
+        if (typeof globalThis._$dg === 'function') globalThis._$dg(getBattery, 'getBattery');
+        Object.defineProperty(navigator, 'getBattery', {
+          value: getBattery, writable: true, configurable: true, enumerable: true,
+        });
+      } catch {}
+    })();
+  `;
+}

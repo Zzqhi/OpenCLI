@@ -61,10 +61,14 @@ describe('generateStealthJs', () => {
     expect(code).toContain('[native code]');
   });
 
-  it('exposes globalThis._$dg helper to subsequent patches', () => {
+  it('keeps _disguise helper closure-only — no globalThis exposure', () => {
+    // P1.1: previous design exposed globalThis._$dg to subsequent patches.
+    // Defenders could probe it during the brief window between patches
+    // (document_start scripts can interleave). The composer now passes the
+    // helper via lexical closure instead.
     const code = generateStealthJs();
-    expect(code).toContain("'_$dg'");
-    expect(code).toContain('delete globalThis._$dg');
+    expect(code).not.toMatch(/globalThis\.\s*_\$dg/);
+    expect(code).not.toContain("'_$dg'");
   });
 
   it('does NOT replace eval or Function constructor', () => {
@@ -224,5 +228,42 @@ describe('generateStealthJs', () => {
     expect(code).toContain('puppeteer_evaluation_script');
     expect(code).toContain("'pptr:'");
     expect(code).toContain("'debugger://'");
+  });
+
+  // ── detection-vector regressions ────────────────────────────────
+  // Each test below encodes a probe a defender could run. Failing means we
+  // have leaked a fingerprint surface; fixing it brings the test green.
+
+  describe('detection vectors', () => {
+    it('P1.1: does not expose _$dg helper on globalThis', () => {
+      const code = generateStealthJs();
+      // _$dg must live in closure only — no globalThis assignment, no
+      // defineProperty against globalThis using that name.
+      expect(code).not.toMatch(/globalThis\.\s*_\$dg/);
+      expect(code).not.toMatch(/defineProperty\(\s*globalThis\s*,\s*['"]_\$dg['"]/);
+    });
+
+    it('P1.1: leaves no opencli/sp_ sentinel on globalThis after run', () => {
+      const code = generateStealthJs();
+      // Allowlist: real Chrome globals we legitimately patch when missing.
+      // outerWidth/outerHeight is a known P2.5 issue (still on instance, not
+      // Window.prototype) — explicitly listed here so this test stays
+      // P1.1-scoped.
+      const allow = new Set(['chrome', 'outerWidth', 'outerHeight']);
+      const matches = code.match(/defineProperty\(\s*globalThis\s*,\s*['"]([^'"]+)['"]/g) ?? [];
+      const names = matches
+        .map((m) => m.match(/['"]([^'"]+)['"]/)?.[1])
+        .filter((n): n is string => !!n && !allow.has(n));
+      expect(names).toEqual([]);
+    });
+
+    it('P1.2: self-disguises the Function.prototype.toString replacement', () => {
+      const code = generateStealthJs();
+      // The replacement function must itself report
+      //   "function toString() { [native code] }"
+      // when its toString is invoked. That requires it to be entered into
+      // the _disguised WeakMap with that exact override string.
+      expect(code).toMatch(/_disguised\s*\.\s*set\s*\([^,]+,\s*['"]function toString\(\) \{ \[native code\] \}['"]\s*\)/);
+    });
   });
 });

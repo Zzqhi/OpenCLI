@@ -1,5 +1,5 @@
 /**
- * Iframe contentWindow consistency patch.
+ * Iframe contentWindow consistency patch — emits inline body.
  *
  * Anti-bot scripts create iframes and read contentWindow.chrome,
  * contentWindow.navigator.webdriver, and Function.prototype.toString from
@@ -7,16 +7,14 @@
  * skip our pre-document scripts, so we propagate the patches via a getter
  * on HTMLIFrameElement.prototype.contentWindow.
  *
- * We also propagate the parent's outerWidth/outerHeight descriptors so that
- * the dimension defense applied by environment.ts is visible in nested
- * frames.
+ * Also propagates the parent's outerWidth/outerHeight descriptors so the
+ * dimension defense applied by environment.ts is visible in nested frames.
  */
 export function iframePatchJs(): string {
   return `
-    (() => {
-      try {
-        const _origDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
-        if (!_origDesc || !_origDesc.get) return;
+    try {
+      const _origDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+      if (_origDesc && _origDesc.get) {
         Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
           get: function() {
             const w = _origDesc.get.call(this);
@@ -57,7 +55,7 @@ export function iframePatchJs(): string {
           },
           configurable: true,
         });
-      } catch {}
-    })();
+      }
+    } catch {}
   `;
 }

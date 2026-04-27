@@ -7,7 +7,7 @@
  */
 export function globalsPatchJs(): string {
   return `
-    (() => {
+    {
       const prefixes = [
         '__opencli', '__dFns', 'cdc_', '__cdc_', '$cdc_', '$chrome_',
         '__playwright', '__puppeteer', '__webdriver', '__selenium',
@@ -29,6 +29,6 @@ export function globalsPatchJs(): string {
           }
         }
       } catch {}
-    })();
+    }
   `;
 }

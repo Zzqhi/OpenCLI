@@ -2,34 +2,32 @@
  * Stealth anti-detection module.
  *
  * Generates JS code that patches browser globals to hide automation
- * fingerprints. Injected before page scripts run (via Page.addScriptToEvaluate
- * OnNewDocument or evaluate) so that websites cannot detect CDP / extension-
- * based control.
+ * fingerprints. The composer wraps every patch in a SINGLE outer IIFE so
+ * `_disguise` and the `_disguised` WeakMap live in closure scope and
+ * never touch globalThis. The outer IIFE also self-disguises the
+ * `Function.prototype.toString` replacement so its own toString output
+ * matches real Chrome.
  *
- * Composed from independent patches under ./stealth/patches:
- *   prototype     — must run first; sets up Function.prototype.toString
- *                   disguise + temporary globalThis._$dg helper, patches
- *                   navigator.webdriver and rewraps console methods
- *   navigator     — plugins / languages / permissions.query / deviceMemory
- *                   / hardwareConcurrency / connection / getBattery
- *   chrome-object — full chrome.runtime stub (~15 properties)
- *   globals       — strip ChromeDriver / Playwright / Puppeteer / Selenium
- *                   artifacts from window and document
+ * Patches (under ./stealth/patches) emit inline bodies, not their own IIFEs:
+ *   prototype     — console method re-wrap (CDP Runtime.enable replaces them)
+ *   navigator     — webdriver / plugins / languages / permissions /
+ *                   deviceMemory / hardwareConcurrency / connection /
+ *                   getBattery
+ *   chrome-object — full chrome.runtime stub (~15 properties, all disguised)
+ *   globals       — strip ChromeDriver / Playwright / Puppeteer / Selenium /
+ *                   Nightmare / Phantomas / opencli artifacts
  *   environment   — Canvas noise / WebGL vendor+renderer / PerformanceObserver
  *                   filter / Performance.getEntries filter / window dimensions
  *   iframe        — propagate chrome / webdriver / toString / outer*
  *                   into nested HTMLIFrameElement contentWindow
  *   errors        — strip CDP-injected source URLs from Error.stack
  *
- * Behaviour change vs. pre-1.7.x stealth.ts:
- *   The previous monolithic patch wrapped `window.eval` and `window.Function`
- *   to strip `debugger;` from dynamic code. That wrap is itself a strong
- *   detection signal under VM-based WAFs (Ruishu 6, Akamai Bot Manager) which
- *   probe identity and toString of those globals. We removed it. For static
- *   `debugger;` in parsed scripts, neutralise at the CDP layer via
- *   `Debugger.setBreakpointsActive: false` instead of touching JS globals —
- *   that runs at the protocol level and is invisible to page JS. Wiring this
- *   into cdp.ts is a follow-up.
+ * Behaviour change vs. pre-1.7.x stealth.ts: the previous monolithic patch
+ * wrapped `window.eval` and `window.Function` to strip `debugger;` from
+ * dynamic code. That wrap is itself a strong detection signal under
+ * VM-based WAFs (Ruishu 6, Akamai Bot Manager) which probe identity and
+ * toString of those globals. Static `debugger;` should be neutralised at
+ * the CDP layer via `Debugger.setBreakpointsActive: false` instead.
  */
 import { prototypePatchJs } from './stealth/patches/prototype.js';
 import { navigatorPatchJs } from './stealth/patches/navigator.js';
@@ -40,9 +38,9 @@ import { iframePatchJs } from './stealth/patches/iframe.js';
 import { errorsPatchJs } from './stealth/patches/errors.js';
 
 /**
- * Per-instance fingerprint for the patches that depend on it. All fields
- * optional; missing values fall back to plausible defaults that keep the
- * patch deterministic so the cache stays warm.
+ * Per-instance fingerprint. All fields optional; missing values fall back
+ * to plausible defaults that keep the patch deterministic so the cache
+ * stays warm.
  */
 export interface StealthFingerprint {
   /** chrome.runtime.getPlatformInfo() OS mapping. Default 'Linux x86_64'. */
@@ -72,11 +70,7 @@ const _cache = new Map<string, string>();
 
 /**
  * Return a self-contained JS string that, when evaluated in a page context,
- * applies all stealth patches. Safe to call multiple times — each patch has
- * its own re-entry guard.
- *
- * The result is cached per fingerprint so callers can hot-loop without
- * paying the composition cost.
+ * applies all stealth patches. Cached per fingerprint.
  */
 export function generateStealthJs(fp?: StealthFingerprint): string {
   const merged: Required<StealthFingerprint> = { ...DEFAULT_FP, ...(fp ?? {}) };
@@ -84,24 +78,54 @@ export function generateStealthJs(fp?: StealthFingerprint): string {
   const cached = _cache.get(key);
   if (cached !== undefined) return cached;
 
-  const script = [
-    '// OpenCLI stealth — composed patches, injected before page scripts',
-    prototypePatchJs(),
-    navigatorPatchJs({
-      deviceMemory: merged.deviceMemory,
-      hardwareConcurrency: merged.hardwareConcurrency,
-    }),
-    chromeObjectPatchJs({ platform: merged.platform }),
-    globalsPatchJs(),
-    environmentPatchJs({
-      canvasNoise: merged.canvasNoise,
-      webglVendor: merged.webglVendor,
-      webglRenderer: merged.webglRenderer,
-    }),
-    iframePatchJs(),
-    errorsPatchJs(),
-    'try { delete globalThis._$dg; } catch {}',
-  ].join('\n');
+  // Single composed IIFE. _origToString, _disguised, _disguise are closure
+  // locals — never written to globalThis — so a probe like
+  // `Object.getOwnPropertyDescriptor(globalThis, '_$dg')` always sees
+  // undefined.
+  //
+  // The toString replacement (_toStringPatch) is itself entered into
+  // _disguised before installation so calling
+  // `Function.prototype.toString.toString()` returns
+  // `"function toString() { [native code] }"` like real Chrome.
+  const script = `
+    (() => {
+      const _origToString = Function.prototype.toString;
+      const _disguised = new WeakMap();
+
+      const _toStringPatch = function toString() {
+        const o = _disguised.get(this);
+        return o !== undefined ? o : _origToString.call(this);
+      };
+      _disguised.set(_toStringPatch, 'function toString() { [native code] }');
+      try {
+        Object.defineProperty(_toStringPatch, 'name', { value: 'toString', configurable: true });
+        Object.defineProperty(Function.prototype, 'toString', {
+          value: _toStringPatch, writable: true, configurable: true,
+        });
+      } catch {}
+
+      const _disguise = (fn, name) => {
+        _disguised.set(fn, 'function ' + name + '() { [native code] }');
+        try { Object.defineProperty(fn, 'name', { value: name, configurable: true }); } catch {}
+        return fn;
+      };
+
+      ${prototypePatchJs()}
+      ${navigatorPatchJs({
+        deviceMemory: merged.deviceMemory,
+        hardwareConcurrency: merged.hardwareConcurrency,
+      })}
+      ${chromeObjectPatchJs({ platform: merged.platform })}
+      ${globalsPatchJs()}
+      ${environmentPatchJs({
+        canvasNoise: merged.canvasNoise,
+        webglVendor: merged.webglVendor,
+        webglRenderer: merged.webglRenderer,
+      })}
+      ${iframePatchJs()}
+      ${errorsPatchJs()}
+    })();
+  `;
 
   _cache.set(key, script);
   return script;

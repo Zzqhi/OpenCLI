@@ -239,11 +239,12 @@ describe('stealth anti-detection', () => {
     expect(js).toContain('HTMLCanvasElement');
   });
 
-  it('uses per-patch guards rather than a single shared IIFE', () => {
+  it('composes patches inside a single IIFE with closure-shared disguise', () => {
     const js = generateStealthJs();
-    // Old impl wrapped everything in one IIFE returning 'applied' / 'skipped';
-    // new impl composes independent IIFEs each with their own re-entry guard.
-    expect(js).toContain('__sp_proto_guard_applied');
+    // P1.1: helpers (_disguise, _disguised) live in closure, not on globalThis.
+    expect(js).toContain('_disguise');
+    expect(js).toContain('_disguised');
+    expect(js).not.toContain('globalThis._$dg');
   });
 
   it('generates syntactically valid JS', () => {

@@ -124,21 +124,14 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
       });
     } catch {}
 
-    try {
-      const origQuery = Permissions?.prototype?.query;
-      if (origQuery) {
-        const wrapper = function(descriptor) {
-          try {
-            return origQuery.call(this, descriptor);
-          } catch {
-            return Promise.resolve({ state: 'prompt', onchange: null });
-          }
-        };
-        Object.defineProperty(wrapper, 'length', { value: origQuery.length || 1, configurable: true });
-        _disguise(wrapper, 'query');
-        Permissions.prototype.query = wrapper;
-      }
-    } catch {}
+    // Permissions.prototype.query is intentionally NOT wrapped.
+    // The previous wrap had two leaks:
+    //   1. swallowed TypeError on unrecognized permission names — real Chrome
+    //      rejects, we resolved with state prompt — fingerprint mismatch
+    //   2. fallback returned a plain object, not PermissionStatus
+    // The original headless-Chrome notifications bug the wrap was guarding
+    // against is gone in modern --headless=new. Letting native query through
+    // gives us zero attack surface here.
 
     try {
       Object.defineProperty(navigator, 'deviceMemory', {

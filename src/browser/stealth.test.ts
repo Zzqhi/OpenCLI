@@ -97,10 +97,9 @@ describe('generateStealthJs', () => {
     expect(code).toContain('Object.freeze');
   });
 
-  it('wraps Permissions.prototype.query universally', () => {
+  it('does NOT wrap Permissions.query (P2.4 — was a detection vector)', () => {
     const code = generateStealthJs();
-    expect(code).toContain('Permissions');
-    expect(code).toContain('Permissions.prototype.query');
+    expect(code).not.toMatch(/Permissions\s*\.\s*prototype\s*\.\s*query\s*=/);
   });
 
   it('pins deviceMemory and hardwareConcurrency', () => {
@@ -308,6 +307,20 @@ describe('generateStealthJs', () => {
       //   Object.getOwnPropertyDescriptor(navigator.plugins, 'length').writable
       // returns undefined (getter form) rather than true (data form).
       expect(code).toMatch(/defineProperty\([^)]*'length'[^)]*get:\s*\(\)\s*=>/);
+    });
+
+    it('P2.4: does not wrap Permissions.prototype.query', () => {
+      const code = generateStealthJs();
+      // The previous wrap broke detection in two ways:
+      //   1. swallowed TypeError on unknown permission names — defenders probe
+      //      `permissions.query({name: 'totally-fake'}).then(...)` and a real
+      //      Chrome rejects, ours resolved with state: 'prompt' (leak).
+      //   2. fallback returned a plain object, not a PermissionStatus.
+      // The headless-Chrome 'notifications' bug it was guarding against is
+      // gone in modern --headless=new. Removing the wrap eliminates both
+      // detection vectors entirely.
+      expect(code).not.toMatch(/Permissions\s*\.\s*prototype\s*\.\s*query\s*=/);
+      expect(code).not.toMatch(/'state'\s*:\s*'prompt'/);
     });
   });
 });

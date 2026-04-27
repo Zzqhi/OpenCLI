@@ -222,7 +222,6 @@ describe('stealth anti-detection', () => {
     expect(js).toContain('plugins');
     expect(js).toContain('PDF Viewer');
     expect(js).toContain('languages');
-    expect(js).toContain('Permissions');
     // chrome stub (set on globalThis, not window)
     expect(js).toContain('runtimeStub');
     expect(js).toContain('getPlatformInfo');

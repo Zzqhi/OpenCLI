@@ -394,6 +394,20 @@ describe('generateStealthJs', () => {
       expect(code).toMatch(/setTimeout\(/);
     });
 
+    it('P3.3: console methods patched at Console.prototype, not instance', () => {
+      const code = generateStealthJs();
+      // Probe:
+      //   Object.getOwnPropertyDescriptor(console, 'log')
+      //   real Chrome: undefined (console.log inherits from Console.prototype)
+      //   previous:    { value: ƒ, ... }   ← own-property leak
+      // First step is `delete console[m]` to remove any CDP-installed own
+      // shadow. If the prototype's method is already pristine, we stop
+      // there. Otherwise we patch Console.prototype, not the instance.
+      expect(code).not.toMatch(/console\[m\]\s*=\s*wrapper/);
+      expect(code).toMatch(/delete\s+console\[m\]/);
+      expect(code).toMatch(/Console\.prototype\[m\]/);
+    });
+
     it('P2.10: navigator.connection is a real EventTarget', () => {
       const code = generateStealthJs();
       // Probes:

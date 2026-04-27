@@ -22,15 +22,31 @@ export function prototypePatchJs(): string {
         'profile','profileEnd','time','timeEnd','timeStamp'];
       for (const m of methods) {
         if (typeof console[m] !== 'function') continue;
-        const orig = console[m];
+        // Step 1: delete any CDP-installed own-shadow on the console
+        // instance. Real Chrome keeps console clean — methods inherit from
+        // Console.prototype, so Object.getOwnPropertyDescriptor(console, m)
+        // returns undefined. CDP Runtime.enable installs bound versions as
+        // own properties; deleting them re-exposes the pristine prototype
+        // method which still reports the native toString.
+        try { delete console[m]; } catch {}
+        const after = console[m];
+        if (typeof after !== 'function') continue;
         try {
-          const str = _origToString.call(orig);
+          const str = _origToString.call(after);
           if (str === 'function ' + m + '() { [native code] }') continue;
         } catch {}
-        const wrapper = function() { return orig.apply(console, arguments); };
-        Object.defineProperty(wrapper, 'length', { value: orig.length || 0, configurable: true });
-        _disguise(wrapper, m);
-        try { console[m] = wrapper; } catch {}
+        // Fallback: Console.prototype itself was modified (rare). Wrap at
+        // the prototype level — affects all Console instances but matches
+        // real Chrome's shape better than instance-level shadows.
+        if (typeof Console !== 'undefined' && Console.prototype) {
+          const protoFn = Console.prototype[m];
+          if (typeof protoFn === 'function') {
+            const wrapper = function() { return protoFn.apply(this, arguments); };
+            Object.defineProperty(wrapper, 'length', { value: protoFn.length || 0, configurable: true });
+            _disguise(wrapper, m);
+            try { Console.prototype[m] = wrapper; } catch {}
+          }
+        }
       }
     } catch {}
   `;

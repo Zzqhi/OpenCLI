@@ -90,8 +90,16 @@ export function environmentPatchJs(fp: {
       }
       _PatchedObserver.prototype = _OrigObserver.prototype;
       Object.setPrototypeOf(_PatchedObserver, _OrigObserver);
-      _PatchedObserver.supportedEntryTypes = _OrigObserver.supportedEntryTypes;
-      Object.defineProperty(_PatchedObserver, 'name', { value: 'PerformanceObserver', configurable: true });
+      // Real Chrome exposes supportedEntryTypes as a static accessor. Cloning
+      // the descriptor preserves accessor form so probes like
+      //   Object.getOwnPropertyDescriptor(PerformanceObserver, 'supportedEntryTypes').get
+      // return a function (real Chrome) instead of undefined (data form).
+      const _setDesc = Object.getOwnPropertyDescriptor(_OrigObserver, 'supportedEntryTypes');
+      if (_setDesc) {
+        Object.defineProperty(_PatchedObserver, 'supportedEntryTypes', _setDesc);
+      }
+      // Disguise so PerformanceObserver.toString() returns the native form.
+      _disguise(_PatchedObserver, 'PerformanceObserver');
       globalThis.PerformanceObserver = _PatchedObserver;
     } catch {}
 

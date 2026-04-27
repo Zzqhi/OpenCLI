@@ -343,5 +343,26 @@ describe('generateStealthJs', () => {
       expect(code).not.toMatch(/defineProperty\(\s*Error\.prototype\s*,/);
       expect(code).not.toContain('Error.prepareStackTrace');
     });
+
+    it('P2.7: PerformanceObserver.supportedEntryTypes preserves getter shape', () => {
+      const code = generateStealthJs();
+      // Probe:
+      //   const d = Object.getOwnPropertyDescriptor(PerformanceObserver, 'supportedEntryTypes')
+      //   d.get vs d.writable
+      //   real Chrome: { get: ƒ, set: undefined, ... }       — accessor form
+      //   previous:    { value: [...], writable: true, ... } — data form
+      // We must clone the original descriptor onto the wrapper to keep the
+      // accessor shape, not assign as a data property.
+      expect(code).not.toMatch(/_PatchedObserver\.supportedEntryTypes\s*=\s*_OrigObserver\.supportedEntryTypes/);
+      expect(code).toMatch(/getOwnPropertyDescriptor\([^,]*_OrigObserver[^,]*,\s*['"]supportedEntryTypes['"]/);
+    });
+
+    it('P2.7: PerformanceObserver wrapper has disguised native toString', () => {
+      const code = generateStealthJs();
+      // Probe: PerformanceObserver.toString().includes('[native code]')
+      //   real Chrome: true
+      //   previous:    false (leaked the wrapper source)
+      expect(code).toMatch(/_disguise\(\s*_PatchedObserver\s*,\s*['"]PerformanceObserver['"]\s*\)/);
+    });
   });
 });

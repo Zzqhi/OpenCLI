@@ -285,5 +285,29 @@ describe('generateStealthJs', () => {
       expect(code).not.toMatch(/defineProperty\(\s*w\.navigator\s*,\s*['"]webdriver['"]/);
       expect(code).toMatch(/getPrototypeOf\(\s*w\.navigator\s*\)/);
     });
+
+    it('P2.2: plugins / Plugin / MimeType have correct prototype chains', () => {
+      const code = generateStealthJs();
+      // Probes:
+      //   navigator.plugins instanceof PluginArray            → must be true
+      //   Object.getPrototypeOf(navigator.plugins) === PluginArray.prototype
+      //   navigator.plugins[0] instanceof Plugin              → must be true
+      //   navigator.plugins[0][0] instanceof MimeType         → must be true
+      // We achieve this via Object.setPrototypeOf on each level, guarded so
+      // jsdom or older runtimes that lack a class don't throw.
+      expect(code).toMatch(/Object\.setPrototypeOf\(\s*pluginArray\s*,\s*PluginArray\.prototype\s*\)/);
+      expect(code).toMatch(/Object\.setPrototypeOf\(\s*plugin\s*,\s*Plugin\.prototype\s*\)/);
+      expect(code).toMatch(/Object\.setPrototypeOf\(\s*mime\s*,\s*MimeType\.prototype\s*\)/);
+    });
+
+    it('P2.2: length is a getter, not a writable own data property', () => {
+      const code = generateStealthJs();
+      // Real Chrome: PluginArray.length is on the prototype (data via internal
+      // slot). We can't reproduce that exactly without internal slots, but we
+      // can define on the instance as a non-writable getter so a probe like
+      //   Object.getOwnPropertyDescriptor(navigator.plugins, 'length').writable
+      // returns undefined (getter form) rather than true (data form).
+      expect(code).toMatch(/defineProperty\([^)]*'length'[^)]*get:\s*\(\)\s*=>/);
+    });
   });
 });

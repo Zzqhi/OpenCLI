@@ -42,14 +42,31 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
           { name: 'Microsoft Edge PDF Viewer', filename: 'internal-pdf-viewer', description: '' },
           { name: 'WebKit built-in PDF', filename: 'internal-pdf-viewer', description: '' },
         ];
+        // Real Chrome's PluginArray.length lives on the prototype as an
+        // accessor backed by internal slots; we can't reproduce that exactly,
+        // but defining length as a getter on the instance is closer to native
+        // shape than a data property.
+        const _defLen = (obj, n) => {
+          Object.defineProperty(obj, 'length', {
+            get: () => n, configurable: true, enumerable: false,
+          });
+        };
+
         const pluginArray = {};
+        const _pluginCtor = typeof Plugin !== 'undefined' ? Plugin : null;
+        const _mimeCtor = typeof MimeType !== 'undefined' ? MimeType : null;
+
         for (let i = 0; i < entries.length; i++) {
           const plugin = Object.assign({}, entries[i]);
           for (let m = 0; m < mimeData.length; m++) {
             const mime = Object.assign({}, mimeData[m], { enabledPlugin: plugin });
             plugin[m] = mime;
+            // Branded MimeType: instanceof MimeType → true
+            if (_mimeCtor && _mimeCtor.prototype) {
+              try { Object.setPrototypeOf(mime, MimeType.prototype); } catch {}
+            }
           }
-          plugin.length = mimeData.length;
+          _defLen(plugin, mimeData.length);
           plugin.item = function(index) { return plugin[index] || null; };
           plugin.namedItem = function(name) {
             for (let m = 0; m < plugin.length; m++) {
@@ -57,9 +74,14 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
             }
             return null;
           };
+          // Branded Plugin: instanceof Plugin → true
+          if (_pluginCtor && _pluginCtor.prototype) {
+            try { Object.setPrototypeOf(plugin, Plugin.prototype); } catch {}
+          }
           pluginArray[i] = plugin;
         }
-        pluginArray.length = entries.length;
+
+        _defLen(pluginArray, entries.length);
         pluginArray.item = function(index) { return pluginArray[index] || null; };
         pluginArray.namedItem = function(name) {
           for (let i = 0; i < pluginArray.length; i++) {
@@ -75,6 +97,13 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
           value: 'PluginArray',
           configurable: true,
         });
+        // Branded PluginArray: instanceof PluginArray → true. Done last so
+        // own item/namedItem/refresh shadow the prototype's (which would not
+        // see our slot data anyway).
+        if (typeof PluginArray !== 'undefined' && PluginArray.prototype) {
+          try { Object.setPrototypeOf(pluginArray, PluginArray.prototype); } catch {}
+        }
+
         Object.defineProperty(navigator, 'plugins', {
           get: () => pluginArray,
           configurable: false,

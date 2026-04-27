@@ -40,10 +40,12 @@ describe('generateStealthJs', () => {
   });
 
   // ── prototype patch ─────────────────────────────────────────────
-  it('patches navigator.webdriver via prototype patch', () => {
+  it('patches navigator.webdriver at the prototype level', () => {
     const code = generateStealthJs();
-    expect(code).toContain("navigator, 'webdriver'");
-    expect(code).toContain('() => false');
+    expect(code).toContain("'webdriver'");
+    // Now defined on Navigator.prototype, getter returns false. See P2.1
+    // detection-vector tests below for stricter shape assertions.
+    expect(code).toContain('return false;');
   });
 
   it('uses WeakMap-based toString disguise', () => {
@@ -264,6 +266,24 @@ describe('generateStealthJs', () => {
       // when its toString is invoked. That requires it to be entered into
       // the _disguised WeakMap with that exact override string.
       expect(code).toMatch(/_disguised\s*\.\s*set\s*\([^,]+,\s*['"]function toString\(\) \{ \[native code\] \}['"]\s*\)/);
+    });
+
+    it('P2.1: patches webdriver on Navigator.prototype, not the instance', () => {
+      const code = generateStealthJs();
+      // Real Chrome:
+      //   Object.getOwnPropertyDescriptor(navigator, 'webdriver') === undefined
+      //   Object.getOwnPropertyDescriptor(Navigator.prototype, 'webdriver') is the getter
+      // We must defineProperty against the prototype, never the instance.
+      expect(code).not.toMatch(/defineProperty\(\s*navigator\s*,\s*['"]webdriver['"]/);
+      // The patch lives in navigator.ts as `_navProto = Object.getPrototypeOf(navigator)`
+      expect(code).toMatch(/Object\.getPrototypeOf\(navigator\)/);
+    });
+
+    it('P2.1: same prototype-level fix is applied inside iframes', () => {
+      const code = generateStealthJs();
+      // iframe.ts patches the iframe's Navigator.prototype, not w.navigator
+      expect(code).not.toMatch(/defineProperty\(\s*w\.navigator\s*,\s*['"]webdriver['"]/);
+      expect(code).toMatch(/getPrototypeOf\(\s*w\.navigator\s*\)/);
     });
   });
 });

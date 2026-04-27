@@ -35,9 +35,18 @@ export function iframePatchJs(): string {
               }
               try {
                 if (w.navigator && w.navigator.webdriver !== false) {
-                  Object.defineProperty(w.navigator, 'webdriver', {
-                    get: () => false, configurable: false, enumerable: true,
-                  });
+                  // Patch on the iframe's Navigator.prototype so
+                  // Object.getOwnPropertyDescriptor(iframe.navigator, 'webdriver')
+                  // returns undefined like real Chrome — placing it on the
+                  // instance leaves a discoverable own-descriptor.
+                  const _ifNavProto = w.Object.getPrototypeOf(w.navigator);
+                  const _ifDesc = w.Object.getOwnPropertyDescriptor(_ifNavProto, 'webdriver');
+                  if (_ifDesc && _ifDesc.configurable) {
+                    w.Object.defineProperty(_ifNavProto, 'webdriver', {
+                      get: function() { return false; },
+                      configurable: true, enumerable: true,
+                    });
+                  }
                 }
               } catch {}
               try {

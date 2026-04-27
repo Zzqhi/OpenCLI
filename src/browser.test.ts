@@ -230,9 +230,10 @@ describe('stealth anti-detection', () => {
     expect(js).toContain('__puppeteer');
     expect(js).toContain('getOwnPropertyNames');
     expect(js).toContain('cdc_');
-    // CDP stack-trace cleanup
-    expect(js).toContain('Error.prototype');
-    expect(js).toContain('puppeteer_evaluation_script');
+    // CDP stack-trace cleanup is now a CDP-layer concern (sourceURL hint).
+    // The Error.prototype hook was removed in P2.6 because it both leaked
+    // a descriptor AND its filter never actually fired (the original-
+    // descriptor guard is false in real Chrome).
     // fingerprint surface added by stealthpool patches
     expect(js).toContain('UNMASKED_VENDOR');
     expect(js).toContain('HTMLCanvasElement');

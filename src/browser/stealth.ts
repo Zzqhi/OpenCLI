@@ -20,7 +20,14 @@
  *                   filter / Performance.getEntries filter / window dimensions
  *   iframe        — propagate chrome / webdriver / toString / outer*
  *                   into nested HTMLIFrameElement contentWindow
- *   errors        — strip CDP-injected source URLs from Error.stack
+ *
+ * NOT included: Error.stack URL filtering. The previous errors patch
+ * defined a getter on Error.prototype, which leaks an own-descriptor that
+ * real Chrome never has. Worse, its `if (_origDescriptor.get)` guard
+ * meant the filter never actually fired in real Chrome (V8 sets `stack`
+ * lazily on Error instances, not on the prototype). CDP source-URL
+ * leaks should be addressed at the injection site by attaching a
+ * neutral `//# sourceURL=` hint, not via prototype hooks. (Follow-up.)
  *
  * Behaviour change vs. pre-1.7.x stealth.ts: the previous monolithic patch
  * wrapped `window.eval` and `window.Function` to strip `debugger;` from
@@ -35,7 +42,6 @@ import { chromeObjectPatchJs } from './stealth/patches/chrome-object.js';
 import { globalsPatchJs } from './stealth/patches/globals.js';
 import { environmentPatchJs } from './stealth/patches/environment.js';
 import { iframePatchJs } from './stealth/patches/iframe.js';
-import { errorsPatchJs } from './stealth/patches/errors.js';
 
 /**
  * Per-instance fingerprint. All fields optional; missing values fall back
@@ -123,7 +129,6 @@ export function generateStealthJs(fp?: StealthFingerprint): string {
         webglRenderer: merged.webglRenderer,
       })}
       ${iframePatchJs()}
-      ${errorsPatchJs()}
     })();
   `;
 

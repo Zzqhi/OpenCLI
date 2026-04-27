@@ -222,14 +222,7 @@ describe('generateStealthJs', () => {
     expect(code).toContain('parentOHDesc');
   });
 
-  // ── errors patch ────────────────────────────────────────────────
-  it('filters CDP-injected source URLs from Error.stack', () => {
-    const code = generateStealthJs();
-    expect(code).toContain('Error.prototype');
-    expect(code).toContain('puppeteer_evaluation_script');
-    expect(code).toContain("'pptr:'");
-    expect(code).toContain("'debugger://'");
-  });
+  // errors patch removed in P2.6 — see detection-vector test below.
 
   // ── detection-vector regressions ────────────────────────────────
   // Each test below encodes a probe a defender could run. Failing means we
@@ -334,6 +327,21 @@ describe('generateStealthJs', () => {
       // The prototype-walk pattern uses Object.getPrototypeOf for the
       // outer-dimension lookup.
       expect(code).toMatch(/getOwnPropertyDescriptor\([^,]+,\s*['"]outerWidth['"]/);
+    });
+
+    it('P2.6: does not patch Error.prototype.stack', () => {
+      const code = generateStealthJs();
+      // Probe: Object.getOwnPropertyDescriptor(Error.prototype, 'stack')
+      //   real Chrome: undefined (V8 sets stack lazily as own-property on
+      //                each Error instance, no prototype descriptor)
+      //   previous:    { get: ƒ, configurable: true }  ← own-property leak
+      // Worse, the previous patch was guarded by `if (_origDescriptor.get)`
+      // which is FALSE in real Chrome — so the filter never actually fired
+      // even where it was supposed to. Pure leak with no benefit.
+      // Filtering CDP source URLs from stacks should happen at the CDP
+      // injection site via //# sourceURL= rather than via prototype hooks.
+      expect(code).not.toMatch(/defineProperty\(\s*Error\.prototype\s*,/);
+      expect(code).not.toContain('Error.prepareStackTrace');
     });
   });
 });

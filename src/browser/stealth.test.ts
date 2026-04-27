@@ -379,5 +379,19 @@ describe('generateStealthJs', () => {
       expect(code).toMatch(/_iframePatched\.has\(\s*w\s*\)/);
       expect(code).toMatch(/_iframePatched\.add\(\s*w\s*\)/);
     });
+
+    it('P2.9: navigator.getBattery resolves async, not via Promise.resolve', () => {
+      const code = generateStealthJs();
+      // Probe:
+      //   const t0 = performance.now();
+      //   await navigator.getBattery();
+      //   const dt = performance.now() - t0;
+      //   real Chrome: 0.5 - 30ms (hardware query)
+      //   previous:    <0.05ms (Promise.resolve resolved on next microtask)
+      // setTimeout puts the resolution on the macrotask queue, giving a
+      // realistic delay > 1ms.
+      expect(code).not.toMatch(/return Promise\.resolve\(battery\)/);
+      expect(code).toMatch(/setTimeout\(/);
+    });
   });
 });

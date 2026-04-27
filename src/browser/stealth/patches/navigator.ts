@@ -178,7 +178,17 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
         removeEventListener: function() {},
         dispatchEvent: function() { return true; },
       };
-      const getBattery = function() { return Promise.resolve(battery); };
+      // Real Chrome's getBattery() is async-with-hardware-query: 0.5-30ms.
+      // Promise.resolve(...) resolves on the next microtask (sub-ms),
+      // which is a measurable timing fingerprint. Bridge through
+      // setTimeout to land on a macrotask with a small deterministic
+      // delay derived from the fingerprint seed.
+      const _batteryDelayMs = 1 + (${deviceMemory} % 4);
+      const getBattery = function() {
+        return new Promise(function(resolve) {
+          setTimeout(function() { resolve(battery); }, _batteryDelayMs);
+        });
+      };
       _disguise(getBattery, 'getBattery');
       Object.defineProperty(navigator, 'getBattery', {
         value: getBattery, writable: true, configurable: true, enumerable: true,

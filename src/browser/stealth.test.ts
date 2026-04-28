@@ -499,11 +499,11 @@ describe('generateStealthJs', () => {
     for (const re of forbidden) {
       expect(code).not.toMatch(re);
     }
-    expect(code).toMatch(/_navProto\s*,\s*['"]plugins['"]/);
-    expect(code).toMatch(/_navProto\s*,\s*['"]deviceMemory['"]/);
-    expect(code).toMatch(/_navProto\s*,\s*['"]hardwareConcurrency['"]/);
-    expect(code).toMatch(/_navProto\s*,\s*['"]connection['"]/);
-    expect(code).toMatch(/_navProto\s*,\s*['"]getBattery['"]/);
+    expect(code).toMatch(/_drNavProto\s*,\s*['"]plugins['"]/);
+    expect(code).toMatch(/_drNavProto\s*,\s*['"]deviceMemory['"]/);
+    expect(code).toMatch(/_drNavProto\s*,\s*['"]hardwareConcurrency['"]/);
+    expect(code).toMatch(/_drNavProto\s*,\s*['"]connection['"]/);
+    expect(code).toMatch(/_drNavProto\s*,\s*['"]getBattery['"]/);
   });
 
   it('navigator.languages returns a fresh array per access (Tier A.3)', () => {

@@ -9,6 +9,8 @@ import type { ModulePatch } from '../../shared/types.js';
  * Object.getOwnPropertyDescriptor(navigator, '<name>') returns undefined.
  */
 export const descriptorRelocationPatch: ModulePatch = (profile) => `
+  const _drNavProto = Object.getPrototypeOf(navigator);
+
   try {
       if (!navigator.plugins || navigator.plugins.length === 0) {
         const mimeData = [
@@ -101,7 +103,7 @@ export const descriptorRelocationPatch: ModulePatch = (profile) => `
         // Branded PluginArray: instanceof PluginArray → true via _pluginArrayShim chain.
         Object.setPrototypeOf(pluginArray, _pluginArrayShim);
 
-        Object.defineProperty(_navProto, 'plugins', {
+        Object.defineProperty(_drNavProto, 'plugins', {
           get: () => pluginArray, configurable: true, enumerable: true,
         });
       }
@@ -110,7 +112,7 @@ export const descriptorRelocationPatch: ModulePatch = (profile) => `
   try {
       const _dmGetter = function get() { return ${profile.deviceMemory}; };
       _disguise(_dmGetter, 'get deviceMemory');
-      Object.defineProperty(_navProto, 'deviceMemory', {
+      Object.defineProperty(_drNavProto, 'deviceMemory', {
         get: _dmGetter, configurable: true, enumerable: true,
       });
     } catch {}
@@ -118,7 +120,7 @@ export const descriptorRelocationPatch: ModulePatch = (profile) => `
   try {
       const _hcGetter = function get() { return ${profile.hardwareConcurrency}; };
       _disguise(_hcGetter, 'get hardwareConcurrency');
-      Object.defineProperty(_navProto, 'hardwareConcurrency', {
+      Object.defineProperty(_drNavProto, 'hardwareConcurrency', {
         get: _hcGetter, configurable: true, enumerable: true,
       });
     } catch {}
@@ -150,7 +152,7 @@ export const descriptorRelocationPatch: ModulePatch = (profile) => `
         }
         const conn = new EventTarget();
         Object.setPrototypeOf(conn, _connShim);
-        Object.defineProperty(_navProto, 'connection', {
+        Object.defineProperty(_drNavProto, 'connection', {
           get: () => conn, configurable: true, enumerable: true,
         });
       }
@@ -195,7 +197,7 @@ export const descriptorRelocationPatch: ModulePatch = (profile) => `
         });
       };
       _disguise(getBattery, 'getBattery');
-      Object.defineProperty(_navProto, 'getBattery', {
+      Object.defineProperty(_drNavProto, 'getBattery', {
         value: getBattery, writable: true, configurable: true, enumerable: false,
       });
     } catch {}

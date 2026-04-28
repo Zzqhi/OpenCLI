@@ -36,6 +36,7 @@
  * toString of those globals. Static `debugger;` should be neutralised at
  * the CDP layer via `Debugger.setBreakpointsActive: false` instead.
  */
+import { buildMachineryJs } from './stealth/shared/machinery.js';
 import { prototypePatchJs } from './stealth/patches/prototype.js';
 import { navigatorPatchJs } from './stealth/patches/navigator.js';
 import { chromeObjectPatchJs } from './stealth/patches/chrome-object.js';
@@ -95,36 +96,7 @@ export function generateStealthJs(fp?: StealthFingerprint): string {
   // `"function toString() { [native code] }"` like real Chrome.
   const script = `
     (() => {
-      if (globalThis.__opencli_stealth_v1) return;
-      try {
-        Object.defineProperty(globalThis, '__opencli_stealth_v1', {
-          value: 1, writable: false, configurable: false, enumerable: false,
-        });
-      } catch {}
-      const _origToString = Function.prototype.toString;
-      const _disguised = new WeakMap();
-
-      class _ToStringContainer {
-        static toString() {
-          const o = _disguised.get(this);
-          return o !== undefined ? o : _origToString.call(this);
-        }
-      }
-      const _toStringPatch = _ToStringContainer.toString;
-      _disguised.set(_toStringPatch, 'function toString() { [native code] }');
-      try {
-        Object.defineProperty(_toStringPatch, 'name', { value: 'toString', configurable: true });
-        Object.defineProperty(Function.prototype, 'toString', {
-          value: _toStringPatch, writable: true, configurable: true,
-        });
-      } catch {}
-
-      const _disguise = (fn, name) => {
-        _disguised.set(fn, 'function ' + name + '() { [native code] }');
-        try { Object.defineProperty(fn, 'name', { value: name, configurable: true }); } catch {}
-        return fn;
-      };
-
+      ${buildMachineryJs()}
       ${prototypePatchJs()}
       ${navigatorPatchJs({
         deviceMemory: merged.deviceMemory,

@@ -42,7 +42,7 @@ import { navigatorPatchJs } from './stealth/patches/navigator.js';
 import { chromeStubPatch } from './stealth/anti-detection/modules/chrome-stub.js';
 import { frameworkCleanupPatch } from './stealth/anti-detection/modules/framework-cleanup.js';
 import { environmentPatchJs } from './stealth/patches/environment.js';
-import { iframePatchJs } from './stealth/patches/iframe.js';
+import { iframePropagationPatch } from './stealth/anti-detection/modules/iframe-propagation.js';
 import { identityStabilityPatch } from './stealth/anti-detection/modules/identity-stability.js';
 
 /**
@@ -111,7 +111,7 @@ export function generateStealthJs(fp?: StealthFingerprint): string {
         webglVendor: merged.webglVendor,
         webglRenderer: merged.webglRenderer,
       })}
-      ${iframePatchJs()}
+      ${iframePropagationPatch(merged)}
     })();
   `;
 

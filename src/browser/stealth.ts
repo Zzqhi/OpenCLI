@@ -16,8 +16,8 @@
  *   chrome-object — full chrome.runtime stub (~15 properties, all disguised)
  *   globals       — strip ChromeDriver / Playwright / Puppeteer / Selenium /
  *                   Nightmare / Phantomas / opencli artifacts
- *   environment   — Canvas noise / WebGL vendor+renderer / PerformanceObserver
- *                   filter / Performance.getEntries filter / window dimensions
+ *   environment   — Canvas noise / WebGL vendor+renderer
+ *   window-dims   — fold outerWidth/Height into inner with stable +74 offset
  *   iframe        — propagate chrome / webdriver / toString / outer*
  *                   into nested HTMLIFrameElement contentWindow
  *
@@ -44,6 +44,7 @@ import { frameworkCleanupPatch } from './stealth/anti-detection/modules/framewor
 import { environmentPatchJs } from './stealth/patches/environment.js';
 import { iframePropagationPatch } from './stealth/anti-detection/modules/iframe-propagation.js';
 import { identityStabilityPatch } from './stealth/anti-detection/modules/identity-stability.js';
+import { windowDimsPatch } from './stealth/anti-detection/modules/window-dims.js';
 
 /**
  * Per-instance fingerprint. All fields optional; missing values fall back
@@ -111,6 +112,7 @@ export function generateStealthJs(fp?: StealthFingerprint): string {
         webglVendor: merged.webglVendor,
         webglRenderer: merged.webglRenderer,
       })}
+      ${windowDimsPatch(merged)}
       ${iframePropagationPatch(merged)}
     })();
   `;

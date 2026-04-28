@@ -3,10 +3,9 @@
  *
  *  - Canvas: deterministic noise (cached per element)
  *  - WebGL: override UNMASKED_VENDOR / UNMASKED_RENDERER on v1 + v2
- *  - PerformanceObserver: filter entries whose names match CDP/devtools tokens
- *  - Performance.getEntries / -ByType / -ByName: same filter
- *  - Window dimensions: fold outer into inner with clamped offset when the
- *    delta indicates a docked DevTools panel
+ *
+ * Window dimensions have been extracted to
+ * anti-detection/modules/window-dims.ts (RT12).
  */
 export function environmentPatchJs(fp: {
   canvasNoise: number;
@@ -76,28 +75,5 @@ export function environmentPatchJs(fp: {
       }
     } catch {}
 
-    try {
-      // Walk the prototype chain to find where outerWidth lives — real
-      // Chrome puts it on Window.prototype (or thereabouts). Patching the
-      // window instance creates an own-property descriptor that defenders
-      // probe with Object.getOwnPropertyDescriptor(window, 'outerWidth').
-      const _findHost = function(name) {
-        let p = globalThis;
-        while (p) {
-          if (Object.getOwnPropertyDescriptor(p, name)) return p;
-          p = Object.getPrototypeOf(p);
-        }
-        return null;
-      };
-      const _hostW = _findHost('outerWidth');
-      const _hostH = _findHost('outerHeight');
-      const offset = 74; // stable, plausible chrome+titlebar height
-      const _outerWGetter = function get() { return globalThis.innerWidth; };
-      const _outerHGetter = function get() { return globalThis.innerHeight + offset; };
-      _disguise(_outerWGetter, 'get outerWidth');
-      _disguise(_outerHGetter, 'get outerHeight');
-      if (_hostW) Object.defineProperty(_hostW, 'outerWidth',  { get: _outerWGetter, configurable: true, enumerable: true });
-      if (_hostH) Object.defineProperty(_hostH, 'outerHeight', { get: _outerHGetter, configurable: true, enumerable: true });
-    } catch {}
   `;
 }

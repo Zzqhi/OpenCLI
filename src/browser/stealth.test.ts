@@ -611,7 +611,7 @@ describe('generateStealthJs', () => {
     // JSDOM lacks BatteryManager — define a stub before eval to mirror real Chrome:
     dom.window.eval('globalThis.BatteryManager = function BatteryManager(){}; Object.setPrototypeOf(BatteryManager.prototype, EventTarget.prototype);');
     dom.window.eval(generateStealthJs());
-    const b = await dom.window.navigator.getBattery();
+    const b = await (dom.window.navigator as any).getBattery();
     expect(b instanceof dom.window.BatteryManager).toBe(true);
     // event dispatch fires real listeners
     let fired = false;
@@ -640,7 +640,7 @@ describe('generateStealthJs', () => {
     // JSDOM lacks NetworkInformation; stub it to mirror real Chrome:
     dom.window.eval('globalThis.NetworkInformation = function NetworkInformation(){}; Object.setPrototypeOf(NetworkInformation.prototype, EventTarget.prototype);');
     dom.window.eval(generateStealthJs());
-    const conn = dom.window.navigator.connection;
+    const conn = (dom.window.navigator as any).connection;
     for (const f of ['effectiveType', 'downlink', 'rtt', 'saveData']) {
       expect(Object.getOwnPropertyDescriptor(conn, f)).toBeUndefined();
       expect(conn[f]).toBeDefined(); // still readable via prototype

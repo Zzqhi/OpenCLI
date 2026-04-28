@@ -424,10 +424,15 @@ describe('generateStealthJs', () => {
       //   const fired = []; ev.addEventListener('change', e => fired.push(e));
       //   ev.dispatchEvent(new Event('change'))           (real: fires, prev: noop)
       // Fix: construct a real EventTarget instance, then setPrototypeOf to
-      // NetworkInformation.prototype if available. addEventListener and
-      // dispatchEvent inherit from EventTarget.prototype and actually work.
+      // a per-instance shim that inherits from NetworkInformation.prototype.
+      // The conn itself inherits the EventTarget internal slot for real event
+      // dispatch, and the shim prototype chain grants instanceof NetworkInformation.
       expect(code).toMatch(/new EventTarget\(\)/);
-      expect(code).toMatch(/setPrototypeOf\(\s*conn\s*,\s*NetworkInformation\.prototype\s*\)/);
+      // Tier B.11: conn now setPrototypeOf'd to _connShim (not directly to
+      // NetworkInformation.prototype). _connShim itself inherits from
+      // NetworkInformation.prototype so the instanceof chain is preserved.
+      expect(code).toMatch(/setPrototypeOf\(\s*conn\s*,\s*_connShim\s*\)/);
+      expect(code).toMatch(/Object\.create\(\s*NetworkInformation\.prototype\s*\)/);
       // No more noop addEventListener / dispatchEvent on connection
       expect(code).not.toMatch(/addEventListener:\s*function\s*\(\s*\)\s*\{\s*\}\s*,[\s\S]*removeEventListener:\s*function\s*\(\s*\)\s*\{\s*\}\s*,[\s\S]*dispatchEvent:\s*function\s*\(\s*\)\s*\{\s*return true;\s*\}\s*,[\s\S]*Object\.defineProperty\(navigator,\s*['"]connection['"]/);
     });
@@ -606,5 +611,17 @@ describe('generateStealthJs', () => {
     expect(code).not.toMatch(/if\s*\(\s*wd\s*>\s*100\s*\|\|\s*hd\s*>\s*200\s*\)/);
     expect(code).toContain("Object.defineProperty(_hostW, 'outerWidth'");
     expect(code).toContain("Object.defineProperty(_hostH, 'outerHeight'");
+  });
+
+  it('navigator.connection has no own field descriptors (Tier B.11)', () => {
+    const dom = new JSDOM('<!doctype html><html></html>', { runScripts: 'outside-only' });
+    // JSDOM lacks NetworkInformation; stub it to mirror real Chrome:
+    dom.window.eval('globalThis.NetworkInformation = function NetworkInformation(){}; Object.setPrototypeOf(NetworkInformation.prototype, EventTarget.prototype);');
+    dom.window.eval(generateStealthJs());
+    const conn = dom.window.navigator.connection;
+    for (const f of ['effectiveType', 'downlink', 'rtt', 'saveData']) {
+      expect(Object.getOwnPropertyDescriptor(conn, f)).toBeUndefined();
+      expect(conn[f]).toBeDefined(); // still readable via prototype
+    }
   });
 });

@@ -166,26 +166,27 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
         // EventTarget. Constructing a real EventTarget via the constructor
         // gives the instance a real EventTarget internal slot so
         // addEventListener / removeEventListener / dispatchEvent actually
-        // fire — fixing the probe:
-        //    conn.addEventListener('change', fn); conn.dispatchEvent(new Event('change'))
-        //   real Chrome: fn called
-        //   previous:    fn never called (addEventListener was a noop)
-        // setPrototypeOf to NetworkInformation.prototype if available so
-        // instanceof NetworkInformation also passes. Properties remain as
-        // own data — real Chrome puts them on the prototype as accessors
-        // backed by internal slots we cannot reproduce, so own-data is the
-        // closest we can get.
-        const conn = new EventTarget();
-        Object.assign(conn, {
-          effectiveType: '4g',
-          downlink: 10,
-          rtt: 50,
-          saveData: false,
-          onchange: null,
-        });
-        if (typeof NetworkInformation !== 'undefined' && NetworkInformation.prototype) {
-          try { Object.setPrototypeOf(conn, NetworkInformation.prototype); } catch {}
+        // fire.
+        //
+        // Tier B.11: move field accessors off the instance onto a per-instance
+        // shim prototype so Object.getOwnPropertyDescriptor(conn, 'effectiveType')
+        // returns undefined — matching real Chrome's prototype-accessor shape.
+        // _connShim inherits from NetworkInformation.prototype (or EventTarget.prototype
+        // as fallback), and conn = new EventTarget() then inherits from _connShim.
+        const _connShim = (typeof NetworkInformation !== 'undefined' && NetworkInformation.prototype)
+          ? Object.create(NetworkInformation.prototype)
+          : Object.create(EventTarget.prototype);
+        const _connData = { effectiveType: '4g', downlink: 10, rtt: 50, saveData: false, onchange: null };
+        for (const k of Object.keys(_connData)) {
+          Object.defineProperty(_connShim, k, {
+            get: () => _connData[k],
+            set: (v) => { _connData[k] = v; },
+            configurable: true,
+            enumerable: true,
+          });
         }
+        const conn = new EventTarget();
+        Object.setPrototypeOf(conn, _connShim);
         Object.defineProperty(_navProto, 'connection', {
           get: () => conn, configurable: true, enumerable: true,
         });

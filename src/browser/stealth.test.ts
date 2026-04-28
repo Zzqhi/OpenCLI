@@ -483,4 +483,22 @@ describe('generateStealthJs', () => {
     expect(a).not.toBe(b);
     expect([...a]).toEqual([...b]);
   });
+
+  it('PerformanceObserver constructor identity holds (Tier A.4)', () => {
+    // Code-string assertion: must use ES class extends so .constructor identity
+    // and instanceof both hold (Audit finding A.4 / R).
+    const code = generateStealthJs();
+    expect(code).toMatch(/class\s+_PatchedObserver\s+extends\s+_OrigObserver/);
+    // Entry-list branding: _wrapList must produce an object inheriting from
+    // PerformanceObserverEntryList.prototype (Audit finding R).
+    expect(code).toContain('_wrapList');
+    expect(code).toContain('PerformanceObserverEntryList');
+    // Runtime assertion (skipped when JSDOM lacks PerformanceObserver).
+    const dom = new JSDOM('<!doctype html><html></html>', { runScripts: 'outside-only' });
+    if (typeof dom.window.PerformanceObserver === 'undefined') return;
+    dom.window.eval(code);
+    const obs = new dom.window.PerformanceObserver(() => {});
+    expect(obs.constructor).toBe(dom.window.PerformanceObserver);
+    expect(obs instanceof dom.window.PerformanceObserver).toBe(true);
+  });
 });

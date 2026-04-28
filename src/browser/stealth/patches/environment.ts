@@ -81,21 +81,32 @@ export function environmentPatchJs(fp: {
       const _isSuspicious = (name) => _suspiciousPatterns.some(p => name.includes(p));
       const _OrigObserver = PerformanceObserver;
 
-      function _PatchedObserver(callback) {
-        const wrappedCallback = (list, observer) => {
-          const filtered = list.getEntries().filter(e => !_isSuspicious(e.name || ''));
-          if (filtered.length > 0) {
-            callback({
-              getEntries: () => filtered,
-              getEntriesByName: (n, t) => filtered.filter(e => e.name === n && (!t || e.entryType === t)),
-              getEntriesByType: (t) => filtered.filter(e => e.entryType === t),
-            }, observer);
-          }
-        };
-        return new _OrigObserver(wrappedCallback);
+      // Brand the wrapped list with PerformanceObserverEntryList.prototype so
+      // probes like \`list instanceof PerformanceObserverEntryList\` and
+      // \`list.constructor.name === 'PerformanceObserverEntryList'\` still pass.
+      const _PEEL = (typeof PerformanceObserverEntryList !== 'undefined')
+        ? PerformanceObserverEntryList.prototype
+        : Object.prototype;
+      const _wrapList = (filtered) => {
+        const out = Object.create(_PEEL);
+        Object.defineProperty(out, 'getEntries',       { value: _disguise(function getEntries()       { return filtered; }, 'getEntries'),       writable: true, configurable: true });
+        Object.defineProperty(out, 'getEntriesByName', { value: _disguise(function getEntriesByName(n, t) { return filtered.filter(e => e.name === n && (!t || e.entryType === t)); }, 'getEntriesByName'), writable: true, configurable: true });
+        Object.defineProperty(out, 'getEntriesByType', { value: _disguise(function getEntriesByType(t)    { return filtered.filter(e => e.entryType === t); }, 'getEntriesByType'),    writable: true, configurable: true });
+        return out;
+      };
+
+      class _PatchedObserver extends _OrigObserver {
+        constructor(callback) {
+          super((list, observer) => {
+            const filtered = list.getEntries().filter(e => !_isSuspicious(e.name || ''));
+            if (filtered.length === 0) return;
+            callback(_wrapList(filtered), observer);
+          });
+        }
       }
-      _PatchedObserver.prototype = _OrigObserver.prototype;
-      Object.setPrototypeOf(_PatchedObserver, _OrigObserver);
+
+      // Class declarations already set prototype.constructor === _PatchedObserver,
+      // and \`extends\` makes instanceof PerformanceObserver still pass through the chain.
       // Real Chrome exposes supportedEntryTypes as a static accessor. Cloning
       // the descriptor preserves accessor form so probes like
       //   Object.getOwnPropertyDescriptor(PerformanceObserver, 'supportedEntryTypes').get

@@ -15,6 +15,7 @@ export function globalsPatchJs(): string {
       ];
       try {
         for (const prop of Object.getOwnPropertyNames(globalThis)) {
+          if (prop === '__opencli_stealth_v1') continue;
           if (prefixes.some(p => prop.startsWith(p))) {
             try { delete globalThis[prop]; } catch {}
           }

@@ -95,6 +95,12 @@ export function generateStealthJs(fp?: StealthFingerprint): string {
   // `"function toString() { [native code] }"` like real Chrome.
   const script = `
     (() => {
+      if (globalThis.__opencli_stealth_v1) return;
+      try {
+        Object.defineProperty(globalThis, '__opencli_stealth_v1', {
+          value: 1, writable: false, configurable: false, enumerable: false,
+        });
+      } catch {}
       const _origToString = Function.prototype.toString;
       const _disguised = new WeakMap();
 

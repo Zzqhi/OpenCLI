@@ -242,8 +242,10 @@ describe('generateStealthJs', () => {
 
     it('P1.1: leaves no opencli/sp_ sentinel on globalThis after run', () => {
       const code = generateStealthJs();
-      // Allowlist: real Chrome globals we legitimately patch when missing.
-      const allow = new Set(['chrome']);
+      // Allowlist: real Chrome globals we legitimately patch when missing,
+      // plus the idempotency sentinel (non-enumerable, non-configurable —
+      // intentional by design, see Tier C.14).
+      const allow = new Set(['chrome', '__opencli_stealth_v1']);
       const matches = code.match(/defineProperty\(\s*globalThis\s*,\s*['"]([^'"]+)['"]/g) ?? [];
       const names = matches
         .map((m) => m.match(/['"]([^'"]+)['"]/)?.[1])
@@ -642,5 +644,12 @@ describe('generateStealthJs', () => {
     // try { void w.location.href; } catch (...) { return w; } shape.
     expect(code).toContain('Tier C.13: cross-origin short-circuit');
     expect(code).toMatch(/try\s*\{\s*void\s+w\.location\.href;?\s*\}\s*catch[^{]*\{\s*return\s+w/);
+  });
+
+  it('IIFE skips re-application via a sentinel (Tier C.14)', () => {
+    const code = generateStealthJs();
+    expect(code).toContain('__opencli_stealth_v1');
+    expect(code).toMatch(/if\s*\(\s*globalThis\.__opencli_stealth_v1\s*\)\s*return/);
+    expect(code).toMatch(/Object\.defineProperty\(\s*globalThis\s*,\s*['"]__opencli_stealth_v1['"][^)]*enumerable:\s*false/);
   });
 });

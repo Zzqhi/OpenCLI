@@ -502,6 +502,33 @@ describe('generateStealthJs', () => {
     expect(obs instanceof dom.window.PerformanceObserver).toBe(true);
   });
 
+  it('chrome.csi() returns stable startE and chrome.loadTimes() ships realistic fields (Tier A.6)', () => {
+    const dom = new JSDOM('<!doctype html><html></html>', { runScripts: 'outside-only' });
+    dom.window.eval(generateStealthJs());
+    const csi1 = dom.window.chrome.csi();
+    const csi2 = dom.window.chrome.csi();
+    expect(csi1.startE).toBe(csi2.startE);
+    expect(csi1.onloadT).toBe(csi2.onloadT);
+    expect(csi1.startE).toBeLessThanOrEqual(csi1.onloadT);
+
+    const lt = dom.window.chrome.loadTimes();
+    // Real Chrome shape: 17 fields incl. connectionInfo and wasNpnNegotiated
+    expect(lt).toHaveProperty('requestTime');
+    expect(lt).toHaveProperty('startLoadTime');
+    expect(lt).toHaveProperty('commitLoadTime');
+    expect(lt).toHaveProperty('finishDocumentLoadTime');
+    expect(lt).toHaveProperty('finishLoadTime');
+    expect(lt).toHaveProperty('firstPaintTime');
+    expect(lt).toHaveProperty('firstPaintAfterLoadTime');
+    expect(lt).toHaveProperty('navigationType');
+    expect(lt).toHaveProperty('wasFetchedViaSpdy');
+    expect(lt).toHaveProperty('wasNpnNegotiated');
+    expect(lt).toHaveProperty('npnNegotiatedProtocol');
+    expect(lt).toHaveProperty('wasAlternateProtocolAvailable');
+    expect(lt).toHaveProperty('connectionInfo');
+    expect(typeof lt.connectionInfo).toBe('string');
+  });
+
   it('Canvas toDataURL passes through unchanged when canvasNoise=0 (Tier A.5)', () => {
     // Default fingerprint has canvasNoise: 0, which means the noise loop
     // multiplies by zero (no actual mutation), but the old wrap still applied.

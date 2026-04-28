@@ -69,11 +69,33 @@ export function chromeObjectPatchJs(opts?: { platform?: string }): string {
           }, 'requestUpdateCheck'),
         };
 
+        const _ts = (Date.now() - 1000) / 1000;
+        const _hr = (offsetMs) => _ts + offsetMs / 1000;
+        const _loadTimesObj = {
+          requestTime: _hr(-50),
+          startLoadTime: _hr(-50),
+          commitLoadTime: _hr(0),
+          finishDocumentLoadTime: _hr(120),
+          finishLoadTime: _hr(180),
+          firstPaintTime: _hr(140),
+          firstPaintAfterLoadTime: 0,
+          navigationType: 'Other',
+          wasFetchedViaSpdy: true,
+          wasNpnNegotiated: true,
+          npnNegotiatedProtocol: 'h2',
+          wasAlternateProtocolAvailable: false,
+          connectionInfo: 'h2',
+        };
+        const _csiObj = {
+          startE: Date.now() - 800,
+          onloadT: Date.now() - 200,
+          pageT: Math.random() * 100 + 200,
+          tran: 15,
+        };
+        const loadTimes = _disguise(function loadTimes() { return _loadTimesObj; }, 'loadTimes');
+        const csi = _disguise(function csi() { return _csiObj; }, 'csi');
+
         if (typeof chrome === 'undefined' || !chrome) {
-          const loadTimes = _disguise(function() { return {}; }, 'loadTimes');
-          const csi = _disguise(function() {
-            return { startE: Date.now(), onloadT: Date.now(), pageT: 0, tran: 0 };
-          }, 'csi');
           const chromeStub = { runtime: runtimeStub, loadTimes, csi };
           Object.defineProperty(globalThis, 'chrome', {
             value: chromeStub, writable: true, configurable: true, enumerable: true,
@@ -81,12 +103,10 @@ export function chromeObjectPatchJs(opts?: { platform?: string }): string {
         } else if (!chrome.runtime || !(typeof chrome.runtime.id === 'string' && chrome.runtime.id !== '')) {
           if (!chrome.runtime) chrome.runtime = runtimeStub;
           if (!chrome.loadTimes) {
-            chrome.loadTimes = _disguise(function() { return {}; }, 'loadTimes');
+            chrome.loadTimes = loadTimes;
           }
           if (!chrome.csi) {
-            chrome.csi = _disguise(function() {
-              return { startE: Date.now(), onloadT: Date.now(), pageT: 0, tran: 0 };
-            }, 'csi');
+            chrome.csi = csi;
           }
         }
       }

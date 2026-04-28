@@ -461,14 +461,13 @@ describe('generateStealthJs', () => {
   });
 
   it('disguises every overridden native method (Tier A.1)', () => {
+    // WebGL and Performance disguises appear with default fingerprint.
     const code = generateStealthJs();
     // Each native-method override must pass through _disguise so that
     // `<method>.toString()` returns the native form. Failing this test means
     // a probe like HTMLCanvasElement.prototype.toDataURL.toString() leaks
     // the patch source — the strongest possible detection signal.
     const requiredDisguises = [
-      "_disguise(HTMLCanvasElement.prototype.toDataURL",
-      "_disguise(HTMLCanvasElement.prototype.toBlob",
       "_disguise(WebGLRenderingContext.prototype.getParameter",
       "_disguise(WebGL2RenderingContext.prototype.getParameter",
       "_disguise(Performance.prototype.getEntries",
@@ -478,6 +477,11 @@ describe('generateStealthJs', () => {
     for (const needle of requiredDisguises) {
       expect(code).toContain(needle);
     }
+    // Canvas wraps are only emitted when canvasNoise > 0; verify they ARE
+    // disguised in that case.
+    const codeWithNoise = generateStealthJs({ canvasNoise: 0.01 });
+    expect(codeWithNoise).toContain("_disguise(HTMLCanvasElement.prototype.toDataURL");
+    expect(codeWithNoise).toContain("_disguise(HTMLCanvasElement.prototype.toBlob");
   });
 
   it('disguises iframe contentWindow getter and outer dim getters (Tier A.1)', () => {
@@ -568,9 +572,10 @@ describe('generateStealthJs', () => {
     // Probe: draw → snapshot → repaint → snapshot. Real Chrome: different.
     // With pass-through short-circuit: same behavior as real Chrome.
     const code = generateStealthJs(); // default canvasNoise = 0
-    // First: string-content check for the _useNoise short-circuit.
-    expect(code).toContain('const _useNoise = _noise > 0;');
-    expect(code).toContain('if (!_useNoise) return _origToDataURL.apply');
+    // First: string-content check for the new no-emit-when-zero design.
+    // When canvasNoise=0 the canvas wrap is not emitted at all.
+    expect(code).not.toContain('HTMLCanvasElement.prototype.toDataURL = _toDataURL');
+    expect(code).not.toContain('_noiseCache');
     // Second: runtime check (if JSDOM canvas is functional).
     const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
     dom.window.eval(code);

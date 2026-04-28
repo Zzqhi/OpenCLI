@@ -44,6 +44,7 @@ import { permissionsMaskPatch } from './stealth/anti-detection/modules/permissio
 import { chromeStubPatch } from './stealth/anti-detection/modules/chrome-stub.js';
 import { frameworkCleanupPatch } from './stealth/anti-detection/modules/framework-cleanup.js';
 import { environmentPatchJs } from './stealth/patches/environment.js';
+import { canvasNoisePatch } from './stealth/anti-fingerprint/modules/canvas-noise.js';
 import { iframePropagationPatch } from './stealth/anti-detection/modules/iframe-propagation.js';
 import { identityStabilityPatch } from './stealth/anti-detection/modules/identity-stability.js';
 import { windowDimsPatch } from './stealth/anti-detection/modules/window-dims.js';
@@ -108,8 +109,8 @@ export function generateStealthJs(fp?: StealthFingerprint): string {
       ${identityStabilityPatch(merged)}
       ${chromeStubPatch(merged)}
       ${frameworkCleanupPatch(merged)}
+      ${canvasNoisePatch(merged)}
       ${environmentPatchJs({
-        canvasNoise: merged.canvasNoise,
         webglVendor: merged.webglVendor,
         webglRenderer: merged.webglRenderer,
       })}

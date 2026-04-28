@@ -624,4 +624,14 @@ describe('generateStealthJs', () => {
       expect(conn[f]).toBeDefined(); // still readable via prototype
     }
   });
+
+  it('performance filter does not match the bare substring "cdp" (Tier C.12)', () => {
+    const code = generateStealthJs();
+    // The list of suspicious patterns must not include the lone token 'cdp'.
+    expect(code).not.toMatch(/_suspiciousPatterns\s*=\s*\[[^\]]*['"]cdp['"]/);
+    // It should still catch the qualified ones:
+    expect(code).toContain("'__puppeteer'");
+    expect(code).toContain("'__playwright'");
+    expect(code).toContain("'pptr:'");
+  });
 });

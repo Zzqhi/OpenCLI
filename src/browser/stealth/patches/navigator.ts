@@ -6,8 +6,8 @@
  *  - languages: frozen accessor on Navigator.prototype, fresh array per access
  *  - permissions.query: universal wrapper with disguised toString
  *  - deviceMemory / hardwareConcurrency: fingerprint-pinned
- *  - connection: NetworkInformation stub (event handling is noop, see #16)
- *  - getBattery: BatteryManager stub (resolves instantly, see #15)
+ *  - connection: NetworkInformation-branded real EventTarget (P2.10)
+ *  - getBattery: BatteryManager-branded real EventTarget with jittered delay (Tier A.7)
  */
 export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurrency?: number }): string {
   const deviceMemory = opts?.deviceMemory ?? 8;

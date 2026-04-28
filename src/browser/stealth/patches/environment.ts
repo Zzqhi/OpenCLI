@@ -135,39 +135,27 @@ export function environmentPatchJs(fp: {
     } catch {}
 
     try {
-      const wd = globalThis.outerWidth - globalThis.innerWidth;
-      const hd = globalThis.outerHeight - globalThis.innerHeight;
-      if (wd > 100 || hd > 200) {
-        // Walk the prototype chain to find where outerWidth lives — real
-        // Chrome puts it on Window.prototype (or thereabouts). Patching the
-        // window instance creates an own-property descriptor that defenders
-        // probe with Object.getOwnPropertyDescriptor(window, 'outerWidth').
-        const _findHost = function(name) {
-          let p = globalThis;
-          while (p) {
-            if (Object.getOwnPropertyDescriptor(p, name)) return p;
-            p = Object.getPrototypeOf(p);
-          }
-          return null;
-        };
-        const _hostW = _findHost('outerWidth');
-        const _hostH = _findHost('outerHeight');
-        const offset = Math.max(40, Math.min(120, hd));
-        const _outerWGetter = function get() { return globalThis.innerWidth; };
-        const _outerHGetter = function get() { return globalThis.innerHeight + offset; };
-        _disguise(_outerWGetter, 'get outerWidth');
-        _disguise(_outerHGetter, 'get outerHeight');
-        if (_hostW) {
-          Object.defineProperty(_hostW, 'outerWidth', {
-            get: _outerWGetter, configurable: true, enumerable: true,
-          });
+      // Walk the prototype chain to find where outerWidth lives — real
+      // Chrome puts it on Window.prototype (or thereabouts). Patching the
+      // window instance creates an own-property descriptor that defenders
+      // probe with Object.getOwnPropertyDescriptor(window, 'outerWidth').
+      const _findHost = function(name) {
+        let p = globalThis;
+        while (p) {
+          if (Object.getOwnPropertyDescriptor(p, name)) return p;
+          p = Object.getPrototypeOf(p);
         }
-        if (_hostH) {
-          Object.defineProperty(_hostH, 'outerHeight', {
-            get: _outerHGetter, configurable: true, enumerable: true,
-          });
-        }
-      }
+        return null;
+      };
+      const _hostW = _findHost('outerWidth');
+      const _hostH = _findHost('outerHeight');
+      const offset = 74; // stable, plausible chrome+titlebar height
+      const _outerWGetter = function get() { return globalThis.innerWidth; };
+      const _outerHGetter = function get() { return globalThis.innerHeight + offset; };
+      _disguise(_outerWGetter, 'get outerWidth');
+      _disguise(_outerHGetter, 'get outerHeight');
+      if (_hostW) Object.defineProperty(_hostW, 'outerWidth',  { get: _outerWGetter, configurable: true, enumerable: true });
+      if (_hostH) Object.defineProperty(_hostH, 'outerHeight', { get: _outerHGetter, configurable: true, enumerable: true });
     } catch {}
   `;
 }

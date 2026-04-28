@@ -600,4 +600,11 @@ describe('generateStealthJs', () => {
     expect(Object.prototype.hasOwnProperty.call(fn, 'caller')).toBe(false);
     expect(Object.prototype.hasOwnProperty.call(fn, 'arguments')).toBe(false);
   });
+
+  it('outerWidth/outerHeight patch fires unconditionally (Tier B.10)', () => {
+    const code = generateStealthJs();
+    expect(code).not.toMatch(/if\s*\(\s*wd\s*>\s*100\s*\|\|\s*hd\s*>\s*200\s*\)/);
+    expect(code).toContain("Object.defineProperty(_hostW, 'outerWidth'");
+    expect(code).toContain("Object.defineProperty(_hostH, 'outerHeight'");
+  });
 });

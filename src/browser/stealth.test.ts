@@ -99,9 +99,31 @@ describe('generateStealthJs', () => {
     expect(code).toContain('Object.freeze');
   });
 
-  it('does NOT wrap Permissions.query (P2.4 — was a detection vector)', () => {
+  it('Permissions.query is wrapped narrowly: only notifications=denied is rewritten (P2.4 → Tier B.17)', () => {
     const code = generateStealthJs();
-    expect(code).not.toMatch(/Permissions\s*\.\s*prototype\s*\.\s*query\s*=/);
+    // Wrap exists now:
+    expect(code).toMatch(/Permissions\.prototype\.query\s*=\s*_wrapQuery/);
+    // But it must only target notifications=denied:
+    expect(code).toContain("opts.name !== 'notifications'");
+    expect(code).toContain("r.state === 'denied'");
+  });
+
+  it('Permissions.query rewrites notifications "denied"→"prompt" only (Tier B.17)', async () => {
+    const dom = new JSDOM('<!doctype html><html></html>', { runScripts: 'outside-only' });
+    // Stub a permissions API where notifications resolves 'denied'.
+    dom.window.eval(`
+      navigator.permissions = {
+        query(opts) {
+          const map = { notifications: 'denied', geolocation: 'prompt', camera: 'denied' };
+          return Promise.resolve({ state: map[opts.name] || 'prompt', name: opts.name });
+        },
+      };
+    `);
+    dom.window.eval(generateStealthJs());
+    const a = await dom.window.navigator.permissions.query({ name: 'notifications' });
+    const b = await dom.window.navigator.permissions.query({ name: 'camera' });
+    expect(a.state).toBe('prompt');   // rewritten to mask headless
+    expect(b.state).toBe('denied');   // unrelated permission untouched
   });
 
   it('pins deviceMemory and hardwareConcurrency', () => {
@@ -310,18 +332,15 @@ describe('generateStealthJs', () => {
       expect(code).toMatch(/defineProperty\(\s*pluginArray\s*,\s*'length'\s*,\s*\{[^}]*value:\s*entries\.length/);
     });
 
-    it('P2.4: does not wrap Permissions.prototype.query', () => {
+    it('P2.4 → Tier B.17: Permissions.prototype.query is wrapped narrowly (notifications=denied only)', () => {
       const code = generateStealthJs();
-      // The previous wrap broke detection in two ways:
-      //   1. swallowed TypeError on unknown permission names — defenders probe
-      //      `permissions.query({name: 'totally-fake'}).then(...)` and a real
-      //      Chrome rejects, ours resolved with state: 'prompt' (leak).
-      //   2. fallback returned a plain object, not a PermissionStatus.
-      // The headless-Chrome 'notifications' bug it was guarding against is
-      // gone in modern --headless=new. Removing the wrap eliminates both
-      // detection vectors entirely.
-      expect(code).not.toMatch(/Permissions\s*\.\s*prototype\s*\.\s*query\s*=/);
-      expect(code).not.toMatch(/'state'\s*:\s*'prompt'/);
+      // The narrow wrap introduced in Tier B.17 only rewrites
+      // notifications=denied→prompt. All other names and states pass through.
+      // This avoids the original P2.4 leaks (swallowed TypeError, plain-object
+      // fallback) while still masking the headless tells.
+      expect(code).toMatch(/Permissions\.prototype\.query\s*=\s*_wrapQuery/);
+      expect(code).toContain("opts.name !== 'notifications'");
+      expect(code).toContain("r.state === 'denied'");
     });
 
     it('P2.5: outerWidth/outerHeight patched at the prototype level', () => {

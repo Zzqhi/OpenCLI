@@ -135,14 +135,30 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
       });
     } catch {}
 
-    // Permissions.prototype.query is intentionally NOT wrapped.
-    // The previous wrap had two leaks:
-    //   1. swallowed TypeError on unrecognized permission names — real Chrome
-    //      rejects, we resolved with state prompt — fingerprint mismatch
-    //   2. fallback returned a plain object, not PermissionStatus
-    // The original headless-Chrome notifications bug the wrap was guarding
-    // against is gone in modern --headless=new. Letting native query through
-    // gives us zero attack surface here.
+    try {
+      const _wrapQuery = function wrapQuery(orig) {
+        const _patched = function query(opts) {
+          const result = orig.call(this, opts);
+          if (!opts || opts.name !== 'notifications') return result;
+          // Only rewrite headless's 'denied' to 'prompt'. Leave 'granted'
+          // and 'prompt' untouched.
+          return Promise.resolve(result).then(r => (r && r.state === 'denied')
+            ? Object.assign(Object.create(Object.getPrototypeOf(r) || Object.prototype), r, { state: 'prompt' })
+            : r);
+        };
+        _disguise(_patched, 'query');
+        return _patched;
+      };
+      // Prefer wrapping at the prototype level (matches real Chrome's shape).
+      if (typeof Permissions !== 'undefined' && Permissions.prototype && typeof Permissions.prototype.query === 'function') {
+        Permissions.prototype.query = _wrapQuery(Permissions.prototype.query);
+      }
+      // Also wrap when navigator.permissions is a plain object exposing query as own.
+      if (navigator.permissions && typeof navigator.permissions.query === 'function'
+          && Object.prototype.hasOwnProperty.call(navigator.permissions, 'query')) {
+        navigator.permissions.query = _wrapQuery(navigator.permissions.query);
+      }
+    } catch {}
 
     try {
       const _dmGetter = function get() { return ${deviceMemory}; };

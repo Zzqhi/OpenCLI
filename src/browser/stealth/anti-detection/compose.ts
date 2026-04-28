@@ -9,6 +9,24 @@ import { windowDimsPatch } from './modules/window-dims.js';
 import { iframePropagationPatch } from './modules/iframe-propagation.js';
 import { permissionsMaskPatch } from './modules/permissions-mask.js';
 
+/**
+ * Module ordering and dependencies.
+ *
+ * The order in this list is the emission order. Most modules are independent,
+ * but two have implicit runtime dependencies on predecessors:
+ *
+ * - `iframe-propagation` reads `Object.getOwnPropertyDescriptor(globalThis,
+ *   'outerWidth')` installed by `window-dims`. Excluding `window-dims`
+ *   without also excluding `iframe-propagation` silently skips outer-dim
+ *   propagation in nested frames.
+ *
+ * - `iframe-propagation` reads `globalThis.chrome` installed by
+ *   `chrome-stub`. Excluding `chrome-stub` without also excluding
+ *   `iframe-propagation` silently skips chrome propagation in nested frames.
+ *
+ * Both degradations are non-fatal but reduce stealth quality. If you exclude
+ * `window-dims` or `chrome-stub`, also exclude `iframe-propagation`.
+ */
 export const ANTI_DETECTION_MODULES = [
   'webdriver',
   'descriptor-relocation',

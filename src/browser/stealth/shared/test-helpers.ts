@@ -7,8 +7,13 @@ import { DEFAULT_PROFILE } from '../identity/profile.js';
 /**
  * Wrap a ModulePatch in an IIFE that includes the machinery prelude and
  * evaluate it in a fresh JSDOM. Returns the JSDOM window so tests can probe
- * the resulting state. Use in module unit tests to verify the patch's
- * runtime effect without booting the full stealth suite.
+ * the resulting state.
+ *
+ * @internal Currently unused — preserved for the follow-up plan that adds
+ * per-module unit tests. The Phase 1–6 refactor relied on the legacy
+ * stealth.test.ts (64 tests via the façade) to prove behavioural equivalence;
+ * per-module isolation tests are deferred until a module needs behavioural
+ * change beyond what the façade suite catches.
  */
 export function evalPatchInJsdom(
   patch: ModulePatch,

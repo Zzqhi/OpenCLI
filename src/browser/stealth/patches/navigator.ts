@@ -13,11 +13,12 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
   const deviceMemory = opts?.deviceMemory ?? 8;
   const hardwareConcurrency = opts?.hardwareConcurrency ?? 8;
   return `
+    const _navProto = Object.getPrototypeOf(navigator);
+
     try {
       // navigator.webdriver — define on Navigator.prototype so
       // Object.getOwnPropertyDescriptor(navigator, 'webdriver') returns undefined,
       // matching real Chrome. Also avoids leaking an instance-level descriptor.
-      const _navProto = Object.getPrototypeOf(navigator);
       const _wdDesc = Object.getOwnPropertyDescriptor(_navProto, 'webdriver');
       if (_wdDesc && _wdDesc.configurable) {
         const _wdGetter = function() { return false; };
@@ -104,10 +105,8 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
           try { Object.setPrototypeOf(pluginArray, PluginArray.prototype); } catch {}
         }
 
-        Object.defineProperty(navigator, 'plugins', {
-          get: () => pluginArray,
-          configurable: false,
-          enumerable: true,
+        Object.defineProperty(_navProto, 'plugins', {
+          get: () => pluginArray, configurable: true, enumerable: true,
         });
       }
     } catch {}
@@ -134,14 +133,18 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
     // gives us zero attack surface here.
 
     try {
-      Object.defineProperty(navigator, 'deviceMemory', {
-        value: ${deviceMemory}, writable: false, configurable: false, enumerable: true,
+      const _dmGetter = function get() { return ${deviceMemory}; };
+      _disguise(_dmGetter, 'get deviceMemory');
+      Object.defineProperty(_navProto, 'deviceMemory', {
+        get: _dmGetter, configurable: true, enumerable: true,
       });
     } catch {}
 
     try {
-      Object.defineProperty(navigator, 'hardwareConcurrency', {
-        value: ${hardwareConcurrency}, writable: false, configurable: false, enumerable: true,
+      const _hcGetter = function get() { return ${hardwareConcurrency}; };
+      _disguise(_hcGetter, 'get hardwareConcurrency');
+      Object.defineProperty(_navProto, 'hardwareConcurrency', {
+        get: _hcGetter, configurable: true, enumerable: true,
       });
     } catch {}
 
@@ -171,8 +174,8 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
         if (typeof NetworkInformation !== 'undefined' && NetworkInformation.prototype) {
           try { Object.setPrototypeOf(conn, NetworkInformation.prototype); } catch {}
         }
-        Object.defineProperty(navigator, 'connection', {
-          get: () => conn, configurable: false, enumerable: true,
+        Object.defineProperty(_navProto, 'connection', {
+          get: () => conn, configurable: true, enumerable: true,
         });
       }
     } catch {}
@@ -204,8 +207,8 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
         });
       };
       _disguise(getBattery, 'getBattery');
-      Object.defineProperty(navigator, 'getBattery', {
-        value: getBattery, writable: true, configurable: true, enumerable: true,
+      Object.defineProperty(_navProto, 'getBattery', {
+        value: getBattery, writable: true, configurable: true, enumerable: false,
       });
     } catch {}
   `;

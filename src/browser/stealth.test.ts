@@ -35,8 +35,9 @@ describe('generateStealthJs', () => {
     const a = generateStealthJs({ deviceMemory: 4 });
     const b = generateStealthJs({ deviceMemory: 16 });
     expect(a).not.toBe(b);
-    expect(a).toContain('value: 4');
-    expect(b).toContain('value: 16');
+    // deviceMemory is now a getter accessor — value appears in getter body
+    expect(a).toContain('return 4');
+    expect(b).toContain('return 16');
   });
 
   // ── prototype patch ─────────────────────────────────────────────
@@ -106,8 +107,9 @@ describe('generateStealthJs', () => {
     const code = generateStealthJs({ deviceMemory: 16, hardwareConcurrency: 12 });
     expect(code).toContain("'deviceMemory'");
     expect(code).toContain("'hardwareConcurrency'");
-    expect(code).toContain('value: 16');
-    expect(code).toContain('value: 12');
+    // Now accessor getters on Navigator.prototype — values appear in getter body
+    expect(code).toContain('return 16');
+    expect(code).toContain('return 12');
   });
 
   it('stubs navigator.connection NetworkInformation', () => {
@@ -450,5 +452,24 @@ describe('generateStealthJs', () => {
     expect(code).toMatch(/_disguise\(\s*_contentWindowGetter\s*,\s*'get contentWindow'\s*\)/);
     expect(code).toMatch(/_disguise\(\s*_outerWGetter\s*,\s*'get outerWidth'\s*\)/);
     expect(code).toMatch(/_disguise\(\s*_outerHGetter\s*,\s*'get outerHeight'\s*\)/);
+  });
+
+  it('defines plugins/deviceMemory/hardwareConcurrency/connection/getBattery on Navigator.prototype (Tier A.2)', () => {
+    const code = generateStealthJs();
+    const forbidden = [
+      /Object\.defineProperty\(\s*navigator\s*,\s*['"]plugins['"]/,
+      /Object\.defineProperty\(\s*navigator\s*,\s*['"]deviceMemory['"]/,
+      /Object\.defineProperty\(\s*navigator\s*,\s*['"]hardwareConcurrency['"]/,
+      /Object\.defineProperty\(\s*navigator\s*,\s*['"]connection['"]/,
+      /Object\.defineProperty\(\s*navigator\s*,\s*['"]getBattery['"]/,
+    ];
+    for (const re of forbidden) {
+      expect(code).not.toMatch(re);
+    }
+    expect(code).toMatch(/_navProto\s*,\s*['"]plugins['"]/);
+    expect(code).toMatch(/_navProto\s*,\s*['"]deviceMemory['"]/);
+    expect(code).toMatch(/_navProto\s*,\s*['"]hardwareConcurrency['"]/);
+    expect(code).toMatch(/_navProto\s*,\s*['"]connection['"]/);
+    expect(code).toMatch(/_navProto\s*,\s*['"]getBattery['"]/);
   });
 });

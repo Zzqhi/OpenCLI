@@ -38,7 +38,9 @@
  */
 import { buildMachineryJs } from './stealth/shared/machinery.js';
 import { consoleRewrapPatch } from './stealth/anti-detection/modules/console-rewrap.js';
-import { navigatorPatchJs } from './stealth/patches/navigator.js';
+import { webdriverPatch } from './stealth/anti-detection/modules/webdriver.js';
+import { descriptorRelocationPatch } from './stealth/anti-detection/modules/descriptor-relocation.js';
+import { permissionsMaskPatch } from './stealth/anti-detection/modules/permissions-mask.js';
 import { chromeStubPatch } from './stealth/anti-detection/modules/chrome-stub.js';
 import { frameworkCleanupPatch } from './stealth/anti-detection/modules/framework-cleanup.js';
 import { environmentPatchJs } from './stealth/patches/environment.js';
@@ -100,10 +102,9 @@ export function generateStealthJs(fp?: StealthFingerprint): string {
     (() => {
       ${buildMachineryJs()}
       ${consoleRewrapPatch(merged)}
-      ${navigatorPatchJs({
-        deviceMemory: merged.deviceMemory,
-        hardwareConcurrency: merged.hardwareConcurrency,
-      })}
+      ${webdriverPatch(merged)}
+      ${descriptorRelocationPatch(merged)}
+      ${permissionsMaskPatch(merged)}
       ${identityStabilityPatch(merged)}
       ${chromeStubPatch(merged)}
       ${frameworkCleanupPatch(merged)}

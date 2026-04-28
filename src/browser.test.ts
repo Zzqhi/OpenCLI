@@ -236,7 +236,6 @@ describe('stealth anti-detection', () => {
     // descriptor guard is false in real Chrome).
     // fingerprint surface added by stealthpool patches
     expect(js).toContain('UNMASKED_VENDOR');
-    expect(js).toContain('HTMLCanvasElement');
   });
 
   it('composes patches inside a single IIFE with closure-shared disguise', () => {

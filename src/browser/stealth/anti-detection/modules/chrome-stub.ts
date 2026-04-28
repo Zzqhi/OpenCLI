@@ -1,16 +1,13 @@
+import type { ModulePatch } from '../../shared/types.js';
+
 /**
- * window.chrome stub — emits inline body. Uses _disguise from shared closure.
- *
- * Real Chrome exposes ~15 properties on chrome.runtime; a minimal
- * `{ onConnect, onMessage }` stub is itself detectable because anti-bot
- * scripts probe the long tail (getManifest, sendMessage, getPlatformInfo,
- * lastError, …). This patch provides the full surface with disguised toString.
- *
- * Skipped when a real extension context is detected (chrome.runtime.id is a
- * non-empty string only inside an extension page).
+ * window.chrome / chrome.runtime stub. Skipped when a real extension
+ * context is detected. Returns the full ~15-property runtime stub plus
+ * loadTimes (13 fields, frozen) and csi (frozen-at-load values),
+ * with chrome.runtime branded via _runtimeProto so its prototype isn't
+ * the bare Object.prototype.
  */
-export function chromeObjectPatchJs(opts?: { platform?: string }): string {
-  const platform = opts?.platform ?? 'Linux x86_64';
+export const chromeStubPatch: ModulePatch = (profile) => {
   const osMap: Record<string, string> = {
     'Win32': 'win',
     'MacIntel': 'mac',
@@ -21,8 +18,8 @@ export function chromeObjectPatchJs(opts?: { platform?: string }): string {
     'MacIntel': 'x86-64',
     'Linux x86_64': 'x86-64',
   };
-  const os = JSON.stringify(osMap[platform] ?? 'linux');
-  const arch = JSON.stringify(archMap[platform] ?? 'x86-64');
+  const os = JSON.stringify(osMap[profile.platform] ?? 'linux');
+  const arch = JSON.stringify(archMap[profile.platform] ?? 'x86-64');
   return `
     try {
       if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.id === 'string' && chrome.runtime.id !== '') {
@@ -118,4 +115,4 @@ export function chromeObjectPatchJs(opts?: { platform?: string }): string {
       }
     } catch {}
   `;
-}
+};

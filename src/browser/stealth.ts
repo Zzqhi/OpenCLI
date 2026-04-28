@@ -39,7 +39,7 @@
 import { buildMachineryJs } from './stealth/shared/machinery.js';
 import { prototypePatchJs } from './stealth/patches/prototype.js';
 import { navigatorPatchJs } from './stealth/patches/navigator.js';
-import { chromeObjectPatchJs } from './stealth/patches/chrome-object.js';
+import { chromeStubPatch } from './stealth/anti-detection/modules/chrome-stub.js';
 import { globalsPatchJs } from './stealth/patches/globals.js';
 import { environmentPatchJs } from './stealth/patches/environment.js';
 import { iframePatchJs } from './stealth/patches/iframe.js';
@@ -104,7 +104,7 @@ export function generateStealthJs(fp?: StealthFingerprint): string {
         hardwareConcurrency: merged.hardwareConcurrency,
       })}
       ${identityStabilityPatch(merged)}
-      ${chromeObjectPatchJs({ platform: merged.platform })}
+      ${chromeStubPatch(merged)}
       ${globalsPatchJs()}
       ${environmentPatchJs({
         canvasNoise: merged.canvasNoise,

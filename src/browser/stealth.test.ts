@@ -134,7 +134,8 @@ describe('generateStealthJs', () => {
     expect(code).toContain('sendMessage');
     expect(code).toContain('getManifest');
     expect(code).toContain('getPlatformInfo');
-    expect(code).toContain('lastError');
+    // lastError: null was removed — real Chrome leaves it undefined when no error pends (Tier B.16)
+    expect(code).not.toContain('lastError: null');
   });
 
   it('includes loadTimes and csi on chrome stub', () => {
@@ -658,5 +659,17 @@ describe('generateStealthJs', () => {
     // __dFns is emitted by src/interceptor.ts (DISGUISE_FN helper).
     // Verify it remains in the scrubber's prefix list.
     expect(code).toContain("'__dFns'");
+  });
+
+  it('chrome.runtime methods have correct .length and lastError is undefined (Tier B.16)', () => {
+    const dom = new JSDOM('<!doctype html><html></html>', { runScripts: 'outside-only' });
+    dom.window.eval(generateStealthJs());
+    const r = dom.window.chrome.runtime;
+    expect(r.sendMessage.length).toBe(1);
+    expect(r.connect.length).toBe(1);
+    expect(r.getURL.length).toBe(1);
+    expect(r.lastError).toBeUndefined();
+    // chrome.runtime should not be a plain Object literal:
+    expect(Object.getPrototypeOf(r)).not.toBe(dom.window.Object.prototype);
   });
 });

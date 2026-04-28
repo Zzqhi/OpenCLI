@@ -41,24 +41,23 @@ export function chromeObjectPatchJs(opts?: { platform?: string }): string {
         };
 
         const runtimeStub = {
-          connect: _disguise(function(extensionId) {
+          connect: _disguise(function connect(extensionId) {
             return {
               onMessage: eventStub(),
               onDisconnect: eventStub(),
-              postMessage: _disguise(function() {}, 'postMessage'),
-              disconnect: _disguise(function() {}, 'disconnect'),
+              postMessage: _disguise(function postMessage(message) {}, 'postMessage'),
+              disconnect: _disguise(function disconnect() {}, 'disconnect'),
             };
           }, 'connect'),
-          sendMessage: _disguise(function() {
+          sendMessage: _disguise(function sendMessage(message) {
             return Promise.reject(new Error('Could not establish connection.'));
           }, 'sendMessage'),
           getManifest: _disguise(function() { return {}; }, 'getManifest'),
-          getURL: _disguise(function(path) { return ''; }, 'getURL'),
+          getURL: _disguise(function getURL(path) { return ''; }, 'getURL'),
           onConnect: eventStub(),
           onMessage: eventStub(),
           onInstalled: eventStub(),
           onStartup: eventStub(),
-          lastError: null,
           getPlatformInfo: _disguise(function() {
             return Promise.resolve({ os: ${os}, arch: ${arch}, nacl_arch: ${arch} });
           }, 'getPlatformInfo'),
@@ -68,6 +67,14 @@ export function chromeObjectPatchJs(opts?: { platform?: string }): string {
             return Promise.resolve(['no_update', {}]);
           }, 'requestUpdateCheck'),
         };
+
+        // Brand chrome.runtime so probes do not see Object.prototype directly.
+        // We do not have access to Chrome's internal Runtime prototype, so we
+        // install a sentinel object that *is not* Object.prototype yet inherits
+        // from it — enough to defeat \`getPrototypeOf(r) === Object.prototype\`
+        // without lying about anything else.
+        const _runtimeProto = Object.create(Object.prototype);
+        Object.setPrototypeOf(runtimeStub, _runtimeProto);
 
         const _ts = (Date.now() - 1000) / 1000;
         const _hr = (offsetMs) => _ts + offsetMs / 1000;

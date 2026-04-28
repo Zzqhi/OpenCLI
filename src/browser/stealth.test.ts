@@ -592,4 +592,12 @@ describe('generateStealthJs', () => {
     b.dispatchEvent(new dom.window.Event('chargingchange'));
     expect(fired).toBe(true);
   });
+
+  it('Function.prototype.toString has no own caller/arguments descriptors (Tier B.9)', () => {
+    const dom = new JSDOM('<!doctype html><html></html>', { runScripts: 'outside-only' });
+    dom.window.eval(generateStealthJs());
+    const fn = dom.window.Function.prototype.toString;
+    expect(Object.prototype.hasOwnProperty.call(fn, 'caller')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(fn, 'arguments')).toBe(false);
+  });
 });

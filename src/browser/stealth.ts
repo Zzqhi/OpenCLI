@@ -98,10 +98,13 @@ export function generateStealthJs(fp?: StealthFingerprint): string {
       const _origToString = Function.prototype.toString;
       const _disguised = new WeakMap();
 
-      const _toStringPatch = function toString() {
-        const o = _disguised.get(this);
-        return o !== undefined ? o : _origToString.call(this);
-      };
+      class _ToStringContainer {
+        static toString() {
+          const o = _disguised.get(this);
+          return o !== undefined ? o : _origToString.call(this);
+        }
+      }
+      const _toStringPatch = _ToStringContainer.toString;
       _disguised.set(_toStringPatch, 'function toString() { [native code] }');
       try {
         Object.defineProperty(_toStringPatch, 'name', { value: 'toString', configurable: true });

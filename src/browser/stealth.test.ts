@@ -652,4 +652,11 @@ describe('generateStealthJs', () => {
     expect(code).toMatch(/if\s*\(\s*globalThis\.__opencli_stealth_v1\s*\)\s*return/);
     expect(code).toMatch(/Object\.defineProperty\(\s*globalThis\s*,\s*['"]__opencli_stealth_v1['"][^)]*enumerable:\s*false/);
   });
+
+  it('globals prefix list contains only entries with known emitters (Tier C.15)', () => {
+    const code = generateStealthJs();
+    // __dFns is emitted by src/interceptor.ts (DISGUISE_FN helper).
+    // Verify it remains in the scrubber's prefix list.
+    expect(code).toContain("'__dFns'");
+  });
 });

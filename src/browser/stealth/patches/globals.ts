@@ -4,6 +4,10 @@
  * Covers ChromeDriver (cdc_, __cdc_, $cdc_, $chrome_), Playwright, Puppeteer,
  * Selenium, Nightmare, Phantomas, plus our own internal prefixes that should
  * not leak into page context.
+ *
+ * Emitters:
+ * - __opencli  : Task 14's sentinel (__opencli_stealth_v1)
+ * - __dFns     : src/interceptor.ts (DISGUISE_FN's patched functions map)
  */
 export function globalsPatchJs(): string {
   return `

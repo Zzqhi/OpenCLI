@@ -3,7 +3,7 @@
  *
  *  - webdriver: prototype-level accessor (NOT instance own-property)
  *  - plugins: PluginArray-shaped, but instanceof checks still fail; see #4
- *  - languages: frozen non-configurable accessor
+ *  - languages: frozen accessor on Navigator.prototype, fresh array per access
  *  - permissions.query: universal wrapper with disguised toString
  *  - deviceMemory / hardwareConcurrency: fingerprint-pinned
  *  - connection: NetworkInformation stub (event handling is noop, see #16)

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { JSDOM } from 'jsdom';
 import { generateStealthJs, _clearStealthCache } from './stealth.js';
 
 /**
@@ -471,5 +472,15 @@ describe('generateStealthJs', () => {
     expect(code).toMatch(/_navProto\s*,\s*['"]hardwareConcurrency['"]/);
     expect(code).toMatch(/_navProto\s*,\s*['"]connection['"]/);
     expect(code).toMatch(/_navProto\s*,\s*['"]getBattery['"]/);
+  });
+
+  it('navigator.languages returns a fresh array per access (Tier A.3)', () => {
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
+    const code = generateStealthJs();
+    dom.window.eval(code);
+    const a = dom.window.navigator.languages;
+    const b = dom.window.navigator.languages;
+    expect(a).not.toBe(b);
+    expect([...a]).toEqual([...b]);
   });
 });

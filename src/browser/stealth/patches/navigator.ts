@@ -112,14 +112,13 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
     } catch {}
 
     try {
-      const langs = navigator.languages && navigator.languages.length > 0
+      const _seedLangs = navigator.languages && navigator.languages.length > 0
         ? [...navigator.languages]
         : ['en-US', 'en'];
-      const frozen = Object.freeze(langs);
-      Object.defineProperty(navigator, 'languages', {
-        get: () => frozen,
-        configurable: false,
-        enumerable: true,
+      const _langGetter = function get() { return Object.freeze([..._seedLangs]); };
+      _disguise(_langGetter, 'get languages');
+      Object.defineProperty(_navProto, 'languages', {
+        get: _langGetter, configurable: true, enumerable: true,
       });
     } catch {}
 

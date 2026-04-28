@@ -24,17 +24,6 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
     ${descriptorRelocationPatch({ ...DEFAULT_PROFILE, deviceMemory, hardwareConcurrency })}
 
     try {
-      const _seedLangs = navigator.languages && navigator.languages.length > 0
-        ? [...navigator.languages]
-        : ['en-US', 'en'];
-      const _langGetter = function get() { return Object.freeze([..._seedLangs]); };
-      _disguise(_langGetter, 'get languages');
-      Object.defineProperty(_navProto, 'languages', {
-        get: _langGetter, configurable: true, enumerable: true,
-      });
-    } catch {}
-
-    try {
       const _wrapQuery = function wrapQuery(orig) {
         const _patched = function query(opts) {
           const result = orig.call(this, opts);

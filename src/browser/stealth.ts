@@ -43,6 +43,7 @@ import { chromeObjectPatchJs } from './stealth/patches/chrome-object.js';
 import { globalsPatchJs } from './stealth/patches/globals.js';
 import { environmentPatchJs } from './stealth/patches/environment.js';
 import { iframePatchJs } from './stealth/patches/iframe.js';
+import { identityStabilityPatch } from './stealth/anti-detection/modules/identity-stability.js';
 
 /**
  * Per-instance fingerprint. All fields optional; missing values fall back
@@ -102,6 +103,7 @@ export function generateStealthJs(fp?: StealthFingerprint): string {
         deviceMemory: merged.deviceMemory,
         hardwareConcurrency: merged.hardwareConcurrency,
       })}
+      ${identityStabilityPatch(merged)}
       ${chromeObjectPatchJs({ platform: merged.platform })}
       ${globalsPatchJs()}
       ${environmentPatchJs({

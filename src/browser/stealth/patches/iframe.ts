@@ -20,51 +20,53 @@ export function iframePatchJs(): string {
         // a tight loop of contentWindow reads becomes >10x slower than real
         // Chrome — a measurable timing fingerprint.
         const _iframePatched = new WeakSet();
-        Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
-          get: function() {
-            const w = _origDesc.get.call(this);
-            if (!w) return w;
-            if (_iframePatched.has(w)) return w;
-            _iframePatched.add(w);
-            try {
-              if (!w.chrome && globalThis.chrome) {
-                Object.defineProperty(w, 'chrome', {
-                  value: globalThis.chrome, writable: true, configurable: true,
+        const _contentWindowGetter = function get() {
+          const w = _origDesc.get.call(this);
+          if (!w) return w;
+          if (_iframePatched.has(w)) return w;
+          _iframePatched.add(w);
+          try {
+            if (!w.chrome && globalThis.chrome) {
+              Object.defineProperty(w, 'chrome', {
+                value: globalThis.chrome, writable: true, configurable: true,
+              });
+            }
+            const parentToString = Function.prototype.toString;
+            if (w.Function && w.Function.prototype.toString !== parentToString) {
+              try {
+                Object.defineProperty(w.Function.prototype, 'toString', {
+                  value: parentToString, writable: true, configurable: true,
                 });
-              }
-              const parentToString = Function.prototype.toString;
-              if (w.Function && w.Function.prototype.toString !== parentToString) {
-                try {
-                  Object.defineProperty(w.Function.prototype, 'toString', {
-                    value: parentToString, writable: true, configurable: true,
+              } catch {}
+            }
+            try {
+              if (w.navigator && w.navigator.webdriver !== false) {
+                const _ifNavProto = w.Object.getPrototypeOf(w.navigator);
+                const _ifDesc = w.Object.getOwnPropertyDescriptor(_ifNavProto, 'webdriver');
+                if (_ifDesc && _ifDesc.configurable) {
+                  w.Object.defineProperty(_ifNavProto, 'webdriver', {
+                    get: function() { return false; },
+                    configurable: true, enumerable: true,
                   });
-                } catch {}
+                }
               }
-              try {
-                if (w.navigator && w.navigator.webdriver !== false) {
-                  const _ifNavProto = w.Object.getPrototypeOf(w.navigator);
-                  const _ifDesc = w.Object.getOwnPropertyDescriptor(_ifNavProto, 'webdriver');
-                  if (_ifDesc && _ifDesc.configurable) {
-                    w.Object.defineProperty(_ifNavProto, 'webdriver', {
-                      get: function() { return false; },
-                      configurable: true, enumerable: true,
-                    });
-                  }
-                }
-              } catch {}
-              try {
-                const parentOWDesc = Object.getOwnPropertyDescriptor(globalThis, 'outerWidth');
-                const parentOHDesc = Object.getOwnPropertyDescriptor(globalThis, 'outerHeight');
-                if (parentOWDesc && parentOWDesc.get) {
-                  try { Object.defineProperty(w, 'outerWidth', parentOWDesc); } catch {}
-                }
-                if (parentOHDesc && parentOHDesc.get) {
-                  try { Object.defineProperty(w, 'outerHeight', parentOHDesc); } catch {}
-                }
-              } catch {}
             } catch {}
-            return w;
-          },
+            try {
+              const parentOWDesc = Object.getOwnPropertyDescriptor(globalThis, 'outerWidth');
+              const parentOHDesc = Object.getOwnPropertyDescriptor(globalThis, 'outerHeight');
+              if (parentOWDesc && parentOWDesc.get) {
+                try { Object.defineProperty(w, 'outerWidth', parentOWDesc); } catch {}
+              }
+              if (parentOHDesc && parentOHDesc.get) {
+                try { Object.defineProperty(w, 'outerHeight', parentOHDesc); } catch {}
+              }
+            } catch {}
+          } catch {}
+          return w;
+        };
+        _disguise(_contentWindowGetter, 'get contentWindow');
+        Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
+          get: _contentWindowGetter,
           configurable: true,
         });
       }

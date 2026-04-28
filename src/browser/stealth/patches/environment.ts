@@ -21,9 +21,11 @@ export function environmentPatchJs(fp: {
       const _origToDataURL = HTMLCanvasElement.prototype.toDataURL;
       const _origToBlob = HTMLCanvasElement.prototype.toBlob;
       const _noise = ${noise};
-      const _noiseCache = new WeakMap();
+      const _useNoise = _noise > 0;
+      const _noiseCache = _useNoise ? new WeakMap() : null;
 
-      HTMLCanvasElement.prototype.toDataURL = function(...args) {
+      const _toDataURL = function toDataURL(...args) {
+        if (!_useNoise) return _origToDataURL.apply(this, args);
         if (_noiseCache.has(this)) return _noiseCache.get(this);
         try {
           const ctx = this.getContext('2d');
@@ -42,36 +44,40 @@ export function environmentPatchJs(fp: {
         _noiseCache.set(this, result);
         return result;
       };
+      _disguise(HTMLCanvasElement.prototype.toDataURL = _toDataURL, 'toDataURL');
 
-      HTMLCanvasElement.prototype.toBlob = function(callback, ...args) {
-        try { this.toDataURL(); } catch {}
+      const _toBlob = function toBlob(callback, ...args) {
+        if (_useNoise) { try { this.toDataURL(); } catch {} }
         return _origToBlob.call(this, callback, ...args);
       };
+      _disguise(HTMLCanvasElement.prototype.toBlob = _toBlob, 'toBlob');
     } catch {}
 
     try {
       const _origGetParam = WebGLRenderingContext.prototype.getParameter;
-      WebGLRenderingContext.prototype.getParameter = function(param) {
+      const _patchedGetParam = function getParameter(param) {
         const UNMASKED_VENDOR = 0x9245;
         const UNMASKED_RENDERER = 0x9246;
         if (param === UNMASKED_VENDOR) return ${vendor};
         if (param === UNMASKED_RENDERER) return ${renderer};
         return _origGetParam.call(this, param);
       };
+      _disguise(WebGLRenderingContext.prototype.getParameter = _patchedGetParam, 'getParameter');
       if (typeof WebGL2RenderingContext !== 'undefined') {
         const _origGetParam2 = WebGL2RenderingContext.prototype.getParameter;
-        WebGL2RenderingContext.prototype.getParameter = function(param) {
+        const _patchedGetParam2 = function getParameter(param) {
           const UNMASKED_VENDOR = 0x9245;
           const UNMASKED_RENDERER = 0x9246;
           if (param === UNMASKED_VENDOR) return ${vendor};
           if (param === UNMASKED_RENDERER) return ${renderer};
           return _origGetParam2.call(this, param);
         };
+        _disguise(WebGL2RenderingContext.prototype.getParameter = _patchedGetParam2, 'getParameter');
       }
     } catch {}
 
     try {
-      const _suspiciousPatterns = ['debugger', 'devtools', '__puppeteer', '__playwright', 'pptr:', 'cdp'];
+      const _suspiciousPatterns = ['debugger', 'devtools', '__puppeteer', '__playwright', 'pptr:'];
       const _isSuspicious = (name) => _suspiciousPatterns.some(p => name.includes(p));
       const _OrigObserver = PerformanceObserver;
 
@@ -104,14 +110,17 @@ export function environmentPatchJs(fp: {
     } catch {}
 
     try {
-      const _suspiciousPatterns = ['debugger', 'devtools', '__puppeteer', '__playwright', 'pptr:', 'cdp'];
+      const _suspiciousPatterns = ['debugger', 'devtools', '__puppeteer', '__playwright', 'pptr:'];
       const _filter = (entries) => Array.isArray(entries) ? entries.filter(e => !_suspiciousPatterns.some(p => (e.name || '').includes(p))) : entries;
       const _origGE = Performance.prototype.getEntries;
       const _origGBT = Performance.prototype.getEntriesByType;
       const _origGBN = Performance.prototype.getEntriesByName;
-      Performance.prototype.getEntries = function() { return _filter(_origGE.call(this)); };
-      Performance.prototype.getEntriesByType = function(t) { return _filter(_origGBT.call(this, t)); };
-      Performance.prototype.getEntriesByName = function(n, t) { return _filter(_origGBN.call(this, n, t)); };
+      const _patchedGE = function getEntries() { return _filter(_origGE.call(this)); };
+      const _patchedGBT = function getEntriesByType(t) { return _filter(_origGBT.call(this, t)); };
+      const _patchedGBN = function getEntriesByName(n, t) { return _filter(_origGBN.call(this, n, t)); };
+      _disguise(Performance.prototype.getEntries = _patchedGE, 'getEntries');
+      _disguise(Performance.prototype.getEntriesByType = _patchedGBT, 'getEntriesByType');
+      _disguise(Performance.prototype.getEntriesByName = _patchedGBN, 'getEntriesByName');
     } catch {}
 
     try {
@@ -133,16 +142,18 @@ export function environmentPatchJs(fp: {
         const _hostW = _findHost('outerWidth');
         const _hostH = _findHost('outerHeight');
         const offset = Math.max(40, Math.min(120, hd));
+        const _outerWGetter = function get() { return globalThis.innerWidth; };
+        const _outerHGetter = function get() { return globalThis.innerHeight + offset; };
+        _disguise(_outerWGetter, 'get outerWidth');
+        _disguise(_outerHGetter, 'get outerHeight');
         if (_hostW) {
           Object.defineProperty(_hostW, 'outerWidth', {
-            get: function() { return globalThis.innerWidth; },
-            configurable: true, enumerable: true,
+            get: _outerWGetter, configurable: true, enumerable: true,
           });
         }
         if (_hostH) {
           Object.defineProperty(_hostH, 'outerHeight', {
-            get: function() { return globalThis.innerHeight + offset; },
-            configurable: true, enumerable: true,
+            get: _outerHGetter, configurable: true, enumerable: true,
           });
         }
       }

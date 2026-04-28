@@ -424,4 +424,31 @@ describe('generateStealthJs', () => {
       expect(code).not.toMatch(/addEventListener:\s*function\s*\(\s*\)\s*\{\s*\}\s*,[\s\S]*removeEventListener:\s*function\s*\(\s*\)\s*\{\s*\}\s*,[\s\S]*dispatchEvent:\s*function\s*\(\s*\)\s*\{\s*return true;\s*\}\s*,[\s\S]*Object\.defineProperty\(navigator,\s*['"]connection['"]/);
     });
   });
+
+  it('disguises every overridden native method (Tier A.1)', () => {
+    const code = generateStealthJs();
+    // Each native-method override must pass through _disguise so that
+    // `<method>.toString()` returns the native form. Failing this test means
+    // a probe like HTMLCanvasElement.prototype.toDataURL.toString() leaks
+    // the patch source — the strongest possible detection signal.
+    const requiredDisguises = [
+      "_disguise(HTMLCanvasElement.prototype.toDataURL",
+      "_disguise(HTMLCanvasElement.prototype.toBlob",
+      "_disguise(WebGLRenderingContext.prototype.getParameter",
+      "_disguise(WebGL2RenderingContext.prototype.getParameter",
+      "_disguise(Performance.prototype.getEntries",
+      "_disguise(Performance.prototype.getEntriesByType",
+      "_disguise(Performance.prototype.getEntriesByName",
+    ];
+    for (const needle of requiredDisguises) {
+      expect(code).toContain(needle);
+    }
+  });
+
+  it('disguises iframe contentWindow getter and outer dim getters (Tier A.1)', () => {
+    const code = generateStealthJs();
+    expect(code).toMatch(/_disguise\(\s*_contentWindowGetter\s*,\s*'get contentWindow'\s*\)/);
+    expect(code).toMatch(/_disguise\(\s*_outerWGetter\s*,\s*'get outerWidth'\s*\)/);
+    expect(code).toMatch(/_disguise\(\s*_outerHGetter\s*,\s*'get outerHeight'\s*\)/);
+  });
 });

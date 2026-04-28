@@ -25,6 +25,8 @@ export function iframePatchJs(): string {
           if (!w) return w;
           if (_iframePatched.has(w)) return w;
           _iframePatched.add(w);
+          /* Tier C.13: cross-origin short-circuit */
+          try { void w.location.href; } catch (_xo) { return w; }
           try {
             if (!w.chrome && globalThis.chrome) {
               Object.defineProperty(w, 'chrome', {

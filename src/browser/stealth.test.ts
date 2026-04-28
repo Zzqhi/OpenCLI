@@ -634,4 +634,13 @@ describe('generateStealthJs', () => {
     expect(code).toContain("'__playwright'");
     expect(code).toContain("'pptr:'");
   });
+
+  it('iframe contentWindow getter short-circuits cross-origin frames (Tier C.13)', () => {
+    const code = generateStealthJs();
+    // The getter body must check origin accessibility BEFORE attempting any
+    // property writes on w. Look for the marker comment and the canonical
+    // try { void w.location.href; } catch (...) { return w; } shape.
+    expect(code).toContain('Tier C.13: cross-origin short-circuit');
+    expect(code).toMatch(/try\s*\{\s*void\s+w\.location\.href;?\s*\}\s*catch[^{]*\{\s*return\s+w/);
+  });
 });

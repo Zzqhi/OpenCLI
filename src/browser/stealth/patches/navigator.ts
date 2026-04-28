@@ -43,67 +43,80 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
           { name: 'Microsoft Edge PDF Viewer', filename: 'internal-pdf-viewer', description: '' },
           { name: 'WebKit built-in PDF', filename: 'internal-pdf-viewer', description: '' },
         ];
-        // Real Chrome's PluginArray.length lives on the prototype as an
-        // accessor backed by internal slots; we can't reproduce that exactly,
-        // but defining length as a getter on the instance is closer to native
-        // shape than a data property.
-        const _defLen = (obj, n) => {
-          Object.defineProperty(obj, 'length', {
-            get: () => n, configurable: true, enumerable: false,
-          });
-        };
-
-        const pluginArray = {};
-        const _pluginCtor = typeof Plugin !== 'undefined' ? Plugin : null;
         const _mimeCtor = typeof MimeType !== 'undefined' ? MimeType : null;
 
+        const pluginArray = {};
+
         for (let i = 0; i < entries.length; i++) {
-          const plugin = Object.assign({}, entries[i]);
+          // Per-entry shim prototype that inherits from Plugin.prototype.
+          const _pluginShim = (typeof Plugin !== 'undefined')
+            ? Object.create(Plugin.prototype)
+            : Object.create(Object.prototype);
+          const _e = entries[i];
+          Object.defineProperty(_pluginShim, 'name',        { get: () => _e.name,        configurable: true, enumerable: true });
+          Object.defineProperty(_pluginShim, 'filename',    { get: () => _e.filename,    configurable: true, enumerable: true });
+          Object.defineProperty(_pluginShim, 'description', { get: () => _e.description, configurable: true, enumerable: true });
+
+          const plugin = Object.create(_pluginShim);
           for (let m = 0; m < mimeData.length; m++) {
             const mime = Object.assign({}, mimeData[m], { enabledPlugin: plugin });
             plugin[m] = mime;
-            // Branded MimeType: instanceof MimeType → true
             if (_mimeCtor && _mimeCtor.prototype) {
               try { Object.setPrototypeOf(mime, MimeType.prototype); } catch {}
             }
           }
-          _defLen(plugin, mimeData.length);
-          plugin.item = function(index) { return plugin[index] || null; };
-          plugin.namedItem = function(name) {
+          // length own data property on the plugin instance — real Chrome keeps it as own data.
+          Object.defineProperty(plugin, 'length', { value: mimeData.length, writable: false, configurable: true, enumerable: false });
+          // Plugin.prototype's item/namedItem aren't reachable in real Chrome via the
+          // shim chain alone (since Plugin.prototype itself doesn't have own item/namedItem
+          // in the IDL — they're on PluginArray, not Plugin). So install them on the
+          // per-instance shim prototype, disguised:
+          const _entryItem = function item(idx) { return plugin[idx] || null; };
+          const _entryNamed = function namedItem(name) {
             for (let m = 0; m < plugin.length; m++) {
               if (plugin[m] && plugin[m].type === name) return plugin[m];
             }
             return null;
           };
-          // Branded Plugin: instanceof Plugin → true
-          if (_pluginCtor && _pluginCtor.prototype) {
-            try { Object.setPrototypeOf(plugin, Plugin.prototype); } catch {}
-          }
+          _disguise(_entryItem, 'item');
+          _disguise(_entryNamed, 'namedItem');
+          Object.defineProperty(_pluginShim, 'item',      { value: _entryItem,  writable: true, configurable: true });
+          Object.defineProperty(_pluginShim, 'namedItem', { value: _entryNamed, writable: true, configurable: true });
           pluginArray[i] = plugin;
         }
 
-        _defLen(pluginArray, entries.length);
-        pluginArray.item = function(index) { return pluginArray[index] || null; };
-        pluginArray.namedItem = function(name) {
+        // PluginArray shim prototype.
+        const _pluginArrayShim = (typeof PluginArray !== 'undefined')
+          ? Object.create(PluginArray.prototype)
+          : Object.create(Object.prototype);
+        const _itemFn = function item(index) { return pluginArray[index] || null; };
+        const _namedItemFn = function namedItem(name) {
           for (let i = 0; i < pluginArray.length; i++) {
-            if (pluginArray[i].name === name) return pluginArray[i];
+            if (pluginArray[i] && pluginArray[i].name === name) return pluginArray[i];
           }
           return null;
         };
-        pluginArray.refresh = function() {};
-        pluginArray[Symbol.iterator] = function*() {
-          for (let i = 0; i < pluginArray.length; i++) yield pluginArray[i];
-        };
-        Object.defineProperty(pluginArray, Symbol.toStringTag, {
-          value: 'PluginArray',
-          configurable: true,
+        const _refreshFn = function refresh() {};
+        _disguise(_itemFn, 'item');
+        _disguise(_namedItemFn, 'namedItem');
+        _disguise(_refreshFn, 'refresh');
+        Object.defineProperty(_pluginArrayShim, 'item',      { value: _itemFn,      writable: true, configurable: true });
+        Object.defineProperty(_pluginArrayShim, 'namedItem', { value: _namedItemFn, writable: true, configurable: true });
+        Object.defineProperty(_pluginArrayShim, 'refresh',   { value: _refreshFn,   writable: true, configurable: true });
+        Object.defineProperty(_pluginArrayShim, Symbol.iterator, {
+          value: function*() { for (let i = 0; i < pluginArray.length; i++) yield pluginArray[i]; },
+          writable: true, configurable: true,
         });
-        // Branded PluginArray: instanceof PluginArray → true. Done last so
-        // own item/namedItem/refresh shadow the prototype's (which would not
-        // see our slot data anyway).
-        if (typeof PluginArray !== 'undefined' && PluginArray.prototype) {
-          try { Object.setPrototypeOf(pluginArray, PluginArray.prototype); } catch {}
-        }
+        Object.defineProperty(_pluginArrayShim, Symbol.toStringTag, {
+          value: 'PluginArray', configurable: true,
+        });
+
+        // length own data property on the array instance — real Chrome keeps it own.
+        Object.defineProperty(pluginArray, 'length', {
+          value: entries.length, writable: false, configurable: true, enumerable: false,
+        });
+        // Branded PluginArray: instanceof PluginArray → true via _pluginArrayShim chain.
+        Object.setPrototypeOf(pluginArray, _pluginArrayShim);
 
         Object.defineProperty(_navProto, 'plugins', {
           get: () => pluginArray, configurable: true, enumerable: true,

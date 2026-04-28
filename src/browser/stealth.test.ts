@@ -285,21 +285,26 @@ describe('generateStealthJs', () => {
       //   Object.getPrototypeOf(navigator.plugins) === PluginArray.prototype
       //   navigator.plugins[0] instanceof Plugin              → must be true
       //   navigator.plugins[0][0] instanceof MimeType         → must be true
-      // We achieve this via Object.setPrototypeOf on each level, guarded so
-      // jsdom or older runtimes that lack a class don't throw.
-      expect(code).toMatch(/Object\.setPrototypeOf\(\s*pluginArray\s*,\s*PluginArray\.prototype\s*\)/);
-      expect(code).toMatch(/Object\.setPrototypeOf\(\s*plugin\s*,\s*Plugin\.prototype\s*\)/);
+      // We achieve this via a shim-prototype pattern:
+      //   - pluginArray prototype chain: pluginArray → _pluginArrayShim → PluginArray.prototype
+      //   - plugin prototype chain: plugin → _pluginShim → Plugin.prototype
+      //   - mime: Object.setPrototypeOf(mime, MimeType.prototype) (unchanged)
+      // _pluginArrayShim inherits from PluginArray.prototype so instanceof passes.
+      // _pluginShim inherits from Plugin.prototype so instanceof passes.
+      expect(code).toMatch(/Object\.setPrototypeOf\(\s*pluginArray\s*,\s*_pluginArrayShim\s*\)/);
+      expect(code).toMatch(/Object\.create\(\s*Plugin\.prototype\s*\)/);
       expect(code).toMatch(/Object\.setPrototypeOf\(\s*mime\s*,\s*MimeType\.prototype\s*\)/);
     });
 
-    it('P2.2: length is a getter, not a writable own data property', () => {
+    it('P2.2: length is a non-writable own data property', () => {
       const code = generateStealthJs();
-      // Real Chrome: PluginArray.length is on the prototype (data via internal
-      // slot). We can't reproduce that exactly without internal slots, but we
-      // can define on the instance as a non-writable getter so a probe like
+      // Real Chrome keeps PluginArray.length as an own data property on the
+      // instance (not a prototype accessor). We define it as own data with
+      // writable: false so a probe like:
       //   Object.getOwnPropertyDescriptor(navigator.plugins, 'length').writable
-      // returns undefined (getter form) rather than true (data form).
-      expect(code).toMatch(/defineProperty\([^)]*'length'[^)]*get:\s*\(\)\s*=>/);
+      // returns false, and the property is non-configurable enough to prevent
+      // shadowing. The value is the entry count.
+      expect(code).toMatch(/defineProperty\(\s*pluginArray\s*,\s*'length'\s*,\s*\{[^}]*value:\s*entries\.length/);
     });
 
     it('P2.4: does not wrap Permissions.prototype.query', () => {
@@ -554,6 +559,24 @@ describe('generateStealthJs', () => {
     ctx.fillRect(0, 0, 4, 4);
     const b = c.toDataURL();
     expect(a).not.toBe(b); // real Chrome: different. pass-through: different.
+  });
+
+  it('PluginArray and Plugin instance own-properties limited to indices (Tier B.8)', () => {
+    const dom = new JSDOM('<!doctype html><html></html>', { runScripts: 'outside-only' });
+    dom.window.eval(generateStealthJs());
+    const plugins = dom.window.navigator.plugins;
+    if (!plugins || plugins.length === 0) return; // jsdom may not expose
+    // Methods on the prototype, not own:
+    expect(Object.getOwnPropertyDescriptor(plugins, 'item')).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(plugins, 'namedItem')).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(plugins, 'refresh')).toBeUndefined();
+    // Methods still callable via prototype lookup:
+    expect(typeof plugins.item).toBe('function');
+    expect(typeof plugins.namedItem).toBe('function');
+    expect(typeof plugins.refresh).toBe('function');
+    // Own names limited to indices (and length):
+    const ownNames = Object.getOwnPropertyNames(plugins);
+    expect(ownNames.every(n => /^\d+$/.test(n) || n === 'length')).toBe(true);
   });
 
   it('getBattery() returns a BatteryManager-branded EventTarget (Tier A.7)', async () => {

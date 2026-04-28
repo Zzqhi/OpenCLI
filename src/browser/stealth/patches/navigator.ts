@@ -1,3 +1,6 @@
+import { webdriverPatch } from '../anti-detection/modules/webdriver.js';
+import { DEFAULT_PROFILE } from '../identity/profile.js';
+
 /**
  * Navigator patches — emits inline body. Uses _disguise from shared closure.
  *
@@ -15,20 +18,7 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
   return `
     const _navProto = Object.getPrototypeOf(navigator);
 
-    try {
-      // navigator.webdriver — define on Navigator.prototype so
-      // Object.getOwnPropertyDescriptor(navigator, 'webdriver') returns undefined,
-      // matching real Chrome. Also avoids leaking an instance-level descriptor.
-      const _wdDesc = Object.getOwnPropertyDescriptor(_navProto, 'webdriver');
-      if (_wdDesc && _wdDesc.configurable) {
-        const _wdGetter = function() { return false; };
-        _disguise(_wdGetter, 'get webdriver');
-        Object.defineProperty(_navProto, 'webdriver', {
-          get: _wdGetter,
-          configurable: true, enumerable: true,
-        });
-      }
-    } catch {}
+  ${webdriverPatch(DEFAULT_PROFILE)}
 
     try {
       if (!navigator.plugins || navigator.plugins.length === 0) {

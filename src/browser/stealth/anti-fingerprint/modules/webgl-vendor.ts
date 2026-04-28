@@ -1,19 +1,12 @@
+import type { ModulePatch } from '../../shared/types.js';
+
 /**
- * Environmental fingerprint patches — emits inline body.
- *
- *  - WebGL: override UNMASKED_VENDOR / UNMASKED_RENDERER on v1 + v2
- *
- * Canvas noise has been extracted to
- * anti-fingerprint/modules/canvas-noise.ts (RT14).
- * Window dimensions have been extracted to
- * anti-detection/modules/window-dims.ts (RT12).
+ * Override WebGL UNMASKED_VENDOR / UNMASKED_RENDERER on both
+ * WebGLRenderingContext (v1) and WebGL2RenderingContext.
  */
-export function environmentPatchJs(fp: {
-  webglVendor: string;
-  webglRenderer: string;
-}): string {
-  const vendor = JSON.stringify(fp.webglVendor);
-  const renderer = JSON.stringify(fp.webglRenderer);
+export const webglVendorPatch: ModulePatch = (profile) => {
+  const vendor = JSON.stringify(profile.webglVendor);
+  const renderer = JSON.stringify(profile.webglRenderer);
   return `
     try {
       const _origGetParam = WebGLRenderingContext.prototype.getParameter;
@@ -37,6 +30,5 @@ export function environmentPatchJs(fp: {
         _disguise(WebGL2RenderingContext.prototype.getParameter = _patchedGetParam2, 'getParameter');
       }
     } catch {}
-
   `;
-}
+};

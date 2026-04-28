@@ -691,4 +691,22 @@ describe('generateStealthJs', () => {
     // chrome.runtime should not be a plain Object literal:
     expect(Object.getPrototypeOf(r)).not.toBe(dom.window.Object.prototype);
   });
+
+  it('battery has no own field descriptors (Tier A.7 follow-up)', async () => {
+    const dom = new JSDOM('<!doctype html><html></html>', { runScripts: 'outside-only' });
+    dom.window.eval('globalThis.BatteryManager = function BatteryManager(){}; Object.setPrototypeOf(BatteryManager.prototype, EventTarget.prototype);');
+    dom.window.eval(generateStealthJs());
+    const b = await (dom.window.navigator as any).getBattery();
+    for (const f of ['charging', 'level', 'chargingTime', 'dischargingTime']) {
+      expect(Object.getOwnPropertyDescriptor(b, f)).toBeUndefined();
+      expect(b[f]).toBeDefined();
+    }
+  });
+
+  it('chrome.csi() and chrome.loadTimes() return frozen objects (Tier A.6 follow-up)', () => {
+    const dom = new JSDOM('<!doctype html><html></html>', { runScripts: 'outside-only' });
+    dom.window.eval(generateStealthJs());
+    expect(Object.isFrozen(dom.window.chrome.csi())).toBe(true);
+    expect(Object.isFrozen(dom.window.chrome.loadTimes())).toBe(true);
+  });
 });

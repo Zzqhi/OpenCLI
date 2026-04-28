@@ -211,8 +211,10 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
 
     try {
       const batteryLevel = 0.35 + (${deviceMemory} % 5) * 0.12;
-      const battery = new EventTarget();
-      Object.assign(battery, {
+      const _batteryShim = (typeof BatteryManager !== 'undefined' && BatteryManager.prototype)
+        ? Object.create(BatteryManager.prototype)
+        : Object.create(EventTarget.prototype);
+      const _batteryData = {
         charging: ${deviceMemory} % 2 === 0,
         chargingTime: ${deviceMemory} % 2 === 0 ? 3600 : Infinity,
         dischargingTime: ${deviceMemory} % 2 === 0 ? Infinity : 14400,
@@ -221,10 +223,17 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
         onchargingtimechange: null,
         ondischargingtimechange: null,
         onlevelchange: null,
-      });
-      if (typeof BatteryManager !== 'undefined' && BatteryManager.prototype) {
-        try { Object.setPrototypeOf(battery, BatteryManager.prototype); } catch {}
+      };
+      for (const k of Object.keys(_batteryData)) {
+        Object.defineProperty(_batteryShim, k, {
+          get: () => _batteryData[k],
+          set: (v) => { _batteryData[k] = v; },
+          configurable: true,
+          enumerable: true,
+        });
       }
+      const battery = new EventTarget();
+      Object.setPrototypeOf(battery, _batteryShim);
       // Real Chrome's getBattery() is async-with-hardware-query: 0.5-30ms.
       // Promise.resolve(...) resolves on the next microtask (sub-ms),
       // which is a measurable timing fingerprint. Bridge through

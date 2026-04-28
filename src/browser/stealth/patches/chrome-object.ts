@@ -28,9 +28,6 @@ export function chromeObjectPatchJs(opts?: { platform?: string }): string {
       if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.id === 'string' && chrome.runtime.id !== '') {
         // already inside a real extension context
       } else {
-        const noop = _disguise(function() {}, '');
-        const noopObj = _disguise(function() { return {}; }, '');
-        const noopPromise = _disguise(function() { return Promise.resolve(); }, '');
         const eventStub = function() {
           return {
             addListener: _disguise(function() {}, 'addListener'),
@@ -93,12 +90,14 @@ export function chromeObjectPatchJs(opts?: { platform?: string }): string {
           wasAlternateProtocolAvailable: false,
           connectionInfo: 'h2',
         };
+        Object.freeze(_loadTimesObj);
         const _csiObj = {
           startE: Date.now() - 800,
           onloadT: Date.now() - 200,
           pageT: Math.random() * 100 + 200,
           tran: 15,
         };
+        Object.freeze(_csiObj);
         const loadTimes = _disguise(function loadTimes() { return _loadTimesObj; }, 'loadTimes');
         const csi = _disguise(function csi() { return _csiObj; }, 'csi');
 

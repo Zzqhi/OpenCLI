@@ -544,7 +544,7 @@ describe('generateStealthJs', () => {
     expect(csi1.startE).toBeLessThanOrEqual(csi1.onloadT);
 
     const lt = dom.window.chrome.loadTimes();
-    // Real Chrome shape: 17 fields incl. connectionInfo and wasNpnNegotiated
+    // Real Chrome shape: 13 fields incl. connectionInfo and wasNpnNegotiated.
     expect(lt).toHaveProperty('requestTime');
     expect(lt).toHaveProperty('startLoadTime');
     expect(lt).toHaveProperty('commitLoadTime');
@@ -606,6 +606,11 @@ describe('generateStealthJs', () => {
     expect(ownNames.every(n => /^\d+$/.test(n) || n === 'length')).toBe(true);
   });
 
+  it('PluginArray Symbol.iterator is disguised as values (Tier B.8 follow-up)', () => {
+    const code = generateStealthJs();
+    expect(code).toMatch(/_disguise\(\s*_pluginIterator\s*,\s*'values'\s*\)/);
+  });
+
   it('getBattery() returns a BatteryManager-branded EventTarget (Tier A.7)', async () => {
     const dom = new JSDOM('<!doctype html><html></html>', { runScripts: 'outside-only' });
     // JSDOM lacks BatteryManager — define a stub before eval to mirror real Chrome:
@@ -660,9 +665,8 @@ describe('generateStealthJs', () => {
   it('iframe contentWindow getter short-circuits cross-origin frames (Tier C.13)', () => {
     const code = generateStealthJs();
     // The getter body must check origin accessibility BEFORE attempting any
-    // property writes on w. Look for the marker comment and the canonical
-    // try { void w.location.href; } catch (...) { return w; } shape.
-    expect(code).toContain('Tier C.13: cross-origin short-circuit');
+    // property writes on w. Canonical shape:
+    // try { void w.location.href; } catch (...) { return w; }
     expect(code).toMatch(/try\s*\{\s*void\s+w\.location\.href;?\s*\}\s*catch[^{]*\{\s*return\s+w/);
   });
 

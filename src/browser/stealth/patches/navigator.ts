@@ -103,8 +103,12 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
         Object.defineProperty(_pluginArrayShim, 'item',      { value: _itemFn,      writable: true, configurable: true });
         Object.defineProperty(_pluginArrayShim, 'namedItem', { value: _namedItemFn, writable: true, configurable: true });
         Object.defineProperty(_pluginArrayShim, 'refresh',   { value: _refreshFn,   writable: true, configurable: true });
+        const _pluginIterator = function* values() {
+          for (let i = 0; i < pluginArray.length; i++) yield pluginArray[i];
+        };
+        _disguise(_pluginIterator, 'values');
         Object.defineProperty(_pluginArrayShim, Symbol.iterator, {
-          value: function*() { for (let i = 0; i < pluginArray.length; i++) yield pluginArray[i]; },
+          value: _pluginIterator,
           writable: true, configurable: true,
         });
         Object.defineProperty(_pluginArrayShim, Symbol.toStringTag, {
@@ -150,11 +154,15 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
         return _patched;
       };
       // Prefer wrapping at the prototype level (matches real Chrome's shape).
-      if (typeof Permissions !== 'undefined' && Permissions.prototype && typeof Permissions.prototype.query === 'function') {
+      const _hasProtoQuery = typeof Permissions !== 'undefined' && Permissions.prototype && typeof Permissions.prototype.query === 'function';
+      if (_hasProtoQuery) {
         Permissions.prototype.query = _wrapQuery(Permissions.prototype.query);
       }
-      // Also wrap when navigator.permissions is a plain object exposing query as own.
-      if (navigator.permissions && typeof navigator.permissions.query === 'function'
+      // Only fall back to the instance-level wrap when the prototype path wasn't available.
+      // This prevents double-wrapping when navigator.permissions.query and Permissions.prototype.query
+      // reference the same underlying function (which would happen if the prototype branch fired and
+      // some runtime additionally reflected the wrapped function as an instance own).
+      if (!_hasProtoQuery && navigator.permissions && typeof navigator.permissions.query === 'function'
           && Object.prototype.hasOwnProperty.call(navigator.permissions, 'query')) {
         navigator.permissions.query = _wrapQuery(navigator.permissions.query);
       }

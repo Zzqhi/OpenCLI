@@ -1,16 +1,15 @@
+import type { ModulePatch } from '../../shared/types.js';
+
 /**
- * Strip automation framework artifacts from window and document.
+ * Strip ChromeDriver / Playwright / Puppeteer / Selenium / Nightmare /
+ * Phantomas artifacts plus our own internal prefixes. Exempts the
+ * idempotency sentinel.
  *
- * Covers ChromeDriver (cdc_, __cdc_, $cdc_, $chrome_), Playwright, Puppeteer,
- * Selenium, Nightmare, Phantomas, plus our own internal prefixes that should
- * not leak into page context.
- *
- * Emitters:
+ * Emitters of the kept prefixes:
  * - __opencli  : Task 14's sentinel (__opencli_stealth_v1)
  * - __dFns     : src/interceptor.ts (DISGUISE_FN's patched functions map)
  */
-export function globalsPatchJs(): string {
-  return `
+export const frameworkCleanupPatch: ModulePatch = () => `
     {
       const prefixes = [
         '__opencli', '__dFns', 'cdc_', '__cdc_', '$cdc_', '$chrome_',
@@ -36,4 +35,3 @@ export function globalsPatchJs(): string {
       } catch {}
     }
   `;
-}

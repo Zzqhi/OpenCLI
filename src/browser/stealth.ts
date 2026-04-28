@@ -37,10 +37,10 @@
  * the CDP layer via `Debugger.setBreakpointsActive: false` instead.
  */
 import { buildMachineryJs } from './stealth/shared/machinery.js';
-import { prototypePatchJs } from './stealth/patches/prototype.js';
+import { consoleRewrapPatch } from './stealth/anti-detection/modules/console-rewrap.js';
 import { navigatorPatchJs } from './stealth/patches/navigator.js';
 import { chromeStubPatch } from './stealth/anti-detection/modules/chrome-stub.js';
-import { globalsPatchJs } from './stealth/patches/globals.js';
+import { frameworkCleanupPatch } from './stealth/anti-detection/modules/framework-cleanup.js';
 import { environmentPatchJs } from './stealth/patches/environment.js';
 import { iframePatchJs } from './stealth/patches/iframe.js';
 import { identityStabilityPatch } from './stealth/anti-detection/modules/identity-stability.js';
@@ -98,14 +98,14 @@ export function generateStealthJs(fp?: StealthFingerprint): string {
   const script = `
     (() => {
       ${buildMachineryJs()}
-      ${prototypePatchJs()}
+      ${consoleRewrapPatch(merged)}
       ${navigatorPatchJs({
         deviceMemory: merged.deviceMemory,
         hardwareConcurrency: merged.hardwareConcurrency,
       })}
       ${identityStabilityPatch(merged)}
       ${chromeStubPatch(merged)}
-      ${globalsPatchJs()}
+      ${frameworkCleanupPatch(merged)}
       ${environmentPatchJs({
         canvasNoise: merged.canvasNoise,
         webglVendor: merged.webglVendor,

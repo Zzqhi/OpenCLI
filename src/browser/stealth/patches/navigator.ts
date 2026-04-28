@@ -181,7 +181,8 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
 
     try {
       const batteryLevel = 0.35 + (${deviceMemory} % 5) * 0.12;
-      const battery = {
+      const battery = new EventTarget();
+      Object.assign(battery, {
         charging: ${deviceMemory} % 2 === 0,
         chargingTime: ${deviceMemory} % 2 === 0 ? 3600 : Infinity,
         dischargingTime: ${deviceMemory} % 2 === 0 ? Infinity : 14400,
@@ -190,19 +191,21 @@ export function navigatorPatchJs(opts?: { deviceMemory?: number; hardwareConcurr
         onchargingtimechange: null,
         ondischargingtimechange: null,
         onlevelchange: null,
-        addEventListener: function() {},
-        removeEventListener: function() {},
-        dispatchEvent: function() { return true; },
-      };
+      });
+      if (typeof BatteryManager !== 'undefined' && BatteryManager.prototype) {
+        try { Object.setPrototypeOf(battery, BatteryManager.prototype); } catch {}
+      }
       // Real Chrome's getBattery() is async-with-hardware-query: 0.5-30ms.
       // Promise.resolve(...) resolves on the next microtask (sub-ms),
       // which is a measurable timing fingerprint. Bridge through
       // setTimeout to land on a macrotask with a small deterministic
-      // delay derived from the fingerprint seed.
-      const _batteryDelayMs = 1 + (${deviceMemory} % 4);
-      const getBattery = function() {
+      // delay derived from the fingerprint seed. Jittered delay so timing
+      // stddev > 0 across multiple calls.
+      const _baseDelay = 1 + (${deviceMemory} % 4);
+      const getBattery = function getBattery() {
         return new Promise(function(resolve) {
-          setTimeout(function() { resolve(battery); }, _batteryDelayMs);
+          const jitter = Math.floor(Math.random() * 4);
+          setTimeout(function() { resolve(battery); }, _baseDelay + jitter);
         });
       };
       _disguise(getBattery, 'getBattery');

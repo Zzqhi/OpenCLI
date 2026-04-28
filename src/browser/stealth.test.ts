@@ -555,4 +555,18 @@ describe('generateStealthJs', () => {
     const b = c.toDataURL();
     expect(a).not.toBe(b); // real Chrome: different. pass-through: different.
   });
+
+  it('getBattery() returns a BatteryManager-branded EventTarget (Tier A.7)', async () => {
+    const dom = new JSDOM('<!doctype html><html></html>', { runScripts: 'outside-only' });
+    // JSDOM lacks BatteryManager — define a stub before eval to mirror real Chrome:
+    dom.window.eval('globalThis.BatteryManager = function BatteryManager(){}; Object.setPrototypeOf(BatteryManager.prototype, EventTarget.prototype);');
+    dom.window.eval(generateStealthJs());
+    const b = await dom.window.navigator.getBattery();
+    expect(b instanceof dom.window.BatteryManager).toBe(true);
+    // event dispatch fires real listeners
+    let fired = false;
+    b.addEventListener('chargingchange', () => { fired = true; });
+    b.dispatchEvent(new dom.window.Event('chargingchange'));
+    expect(fired).toBe(true);
+  });
 });

@@ -501,4 +501,31 @@ describe('generateStealthJs', () => {
     expect(obs.constructor).toBe(dom.window.PerformanceObserver);
     expect(obs instanceof dom.window.PerformanceObserver).toBe(true);
   });
+
+  it('Canvas toDataURL passes through unchanged when canvasNoise=0 (Tier A.5)', () => {
+    // Default fingerprint has canvasNoise: 0, which means the noise loop
+    // multiplies by zero (no actual mutation), but the old wrap still applied.
+    // This would make the WeakMap cache return stale results on repeat calls.
+    // Probe: draw → snapshot → repaint → snapshot. Real Chrome: different.
+    // With pass-through short-circuit: same behavior as real Chrome.
+    const code = generateStealthJs(); // default canvasNoise = 0
+    // First: string-content check for the _useNoise short-circuit.
+    expect(code).toContain('const _useNoise = _noise > 0;');
+    expect(code).toContain('if (!_useNoise) return _origToDataURL.apply');
+    // Second: runtime check (if JSDOM canvas is functional).
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' });
+    dom.window.eval(code);
+    const c = dom.window.document.createElement('canvas');
+    c.width = 4;
+    c.height = 4;
+    const ctx = c.getContext('2d');
+    if (!ctx) return; // JSDOM may return null for canvas context
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 4, 4);
+    const a = c.toDataURL();
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, 4, 4);
+    const b = c.toDataURL();
+    expect(a).not.toBe(b); // real Chrome: different. pass-through: different.
+  });
 });
